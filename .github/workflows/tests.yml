@@ -20,9 +20,38 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install package without optional runtime dependencies
         run: python -m pip install --no-build-isolation -e .
-      - name: Run unit tests
+      - name: Run unit, TUI, and process contract tests
         run: python -m unittest discover -s tests -v
-      - name: CLI JSON smoke test
-        run: laptop-inspector examples/sample_session.json --format json --output report.json
-      - name: CLI HTML smoke test
-        run: laptop-inspector examples/sample_session.json --format html --output report.html
+      - name: CLI version and TUI smoke checks
+        run: |
+          xflash --version
+          xflash tui --once help --no-color --ascii
+          xflash tui examples/sample_session.json --plain --no-color
+      - name: CLI JSON and HTML smoke checks
+        run: |
+          laptop-inspector examples/sample_session.json --format json --output report.json
+          laptop-inspector examples/sample_session.json --format html --output report.html
+      - name: Verify clean wheel packaging
+        run: python tools/package_release.py
+
+  npm-bridge-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Stage npm Python payload and sync version
+        run: python tools/sync_npm_package.py
+      - name: Run npm bridge test suite and pack dry-run
+        working-directory: distribution/npm
+        run: |
+          npm test
+          npm pack --dry-run

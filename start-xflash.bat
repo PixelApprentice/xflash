@@ -22,6 +22,10 @@ set "PY_CMD="
 :: 0. Check for single-file standalone binary on USB stick
 if exist "%~dp0xflash.exe" (
     echo [Xflash] Found standalone zero-install binary: %~dp0xflash.exe
+    if not "%~1"=="" if not "%~1"=="--lite" (
+        "%~dp0xflash.exe" --portable %*
+        exit /b !ERRORLEVEL!
+    )
     start "" "%~dp0xflash.exe" serve --portable
     timeout /t 2 /nobreak >nul
     if "%~1"=="--lite" (

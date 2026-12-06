@@ -6,7 +6,12 @@ a = Analysis(
     pathex=['/home/salahudin/Repos/Projects/Xflesh/src'],
     binaries=[],
     datas=[('/home/salahudin/Repos/Projects/Xflesh/src/xflash/web/static', 'xflash/web/static')],
-    hiddenimports=[],
+    hiddenimports=[
+        'xflash.tui.real',
+        'xflash.tui.pscreens',
+        'xflash.collectors.linux',
+        'xflash.collectors.windows',
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

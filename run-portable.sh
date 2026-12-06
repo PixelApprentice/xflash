@@ -42,6 +42,14 @@ if [ -z "$PYTHON_BIN" ]; then
     exit 1
 fi
 
+if [ $# -gt 0 ]; then
+    case "$1" in
+        tui|scan|inspect|check|analyze|serve|--version|-V|--help|-h)
+            exec "$PYTHON_BIN" -m xflash.cli --portable "$@"
+            ;;
+    esac
+fi
+
 echo "[Xflash] Starting zero-trace portable diagnostics from USB..."
 echo "[Xflash] Reports directory: $SCRIPT_DIR/xflash_reports/"
 echo "[Xflash] SQLite database:   $SCRIPT_DIR/xflash_data/inspections.sqlite3"

@@ -1,0 +1,61 @@
+name: publish-npm
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run npm publish --dry-run instead of publishing to registry'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Stage Python payload and sync version
+        run: python tools/sync_npm_package.py
+      - name: Verify tag matches package version on tag push
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          PKG_VER=$(node -e "console.log(require('./distribution/npm/package.json').version)")
+          echo "Tag: $TAG_VER, package.json: $PKG_VER"
+          test "$TAG_VER" = "$PKG_VER"
+      - name: Run npm bridge test suite
+        working-directory: distribution/npm
+        run: npm test
+      - name: Verify tarball size and offline contents
+        working-directory: distribution/npm
+        run: |
+          TARBALL=$(npm pack)
+          SIZE=$(stat -c%s "$TARBALL")
+          echo "Packed $TARBALL ($SIZE bytes)"
+          test "$SIZE" -lt 614400
+          npx --yes --offline . --version
+          rm -f "$TARBALL"
+      - name: Publish @pixelapprentice/xflash to npm (dry-run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        working-directory: distribution/npm
+        run: npm publish --dry-run --access public
+      - name: Publish @pixelapprentice/xflash to npm with provenance
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+        working-directory: distribution/npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
