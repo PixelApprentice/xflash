@@ -511,14 +511,33 @@ def to_session(snapshot: Any, report: Any) -> Session:
         bays.append(Bay("DSP", "—", Status.UNSURE, sub="no display telemetry", plain="no display telemetry"))
 
     # system / reconciliation / coverage pages ---------------------------
-    pages["system"] = Page("system", "System", "SYSTEM", str(ext.get("os_pretty_name") or system.get("os_name") or ""), "", [[
-        KV("System", _scalars(system)), KV("Boot and OS", _scalars(ext))]])
+    sys_card = Card("OS & BOOT BUYER GUIDE", [
+        ("Boot Security",
+         f"{ext.get('boot_firmware') or 'Unknown'} firmware / {ext.get('partition_table') or 'Unknown'} table",
+         "p" if str(ext.get("boot_firmware") or "").upper() == "UEFI" else "t"),
+        ("Install History",
+         f"OS wipe/reinstall check: {ext.get('refurbish_status')}" if ext.get("refurbish_status")
+         else "Compare OS install date against drive power-on hours to spot fresh wipes.",
+         "w" if ext.get("is_recent_wipe") else "t"),
+        ("Buyer Tip", "Check BIOS/UEFI password lock and Computrace/MDM enrollment before paying.", "w"),
+    ])
+    pages["system"] = Page("system", "System", "SYSTEM", str(ext.get("os_pretty_name") or system.get("os_name") or ""), "", [
+        [KV("System", _scalars(system)), KV("Boot and OS", _scalars(ext))],
+        [sys_card],
+    ])
     pages["specs"] = _specs_page(snap, claims, system, cpu, mem, disks, bat, display, ext)
     if coverage:
+        cov_card = Card("COVERAGE INTERPRETATION", [
+            ("PASSED / CLEAN", "Telemetry read and evaluated with no rule anomaly detected.", "p"),
+            ("WARNING / FAIL", "Measured value crossed a threshold or contradicted listing claims.", "w"),
+            ("OPEN / SKIPPED", "Check was skipped, unsupported, or requires manual physical inspection.", "t3"),
+            ("Transparency", "Missing or unreadable data is never treated as healthy or passed.", "t"),
+        ])
         pages["coverage"] = Page("coverage", "Coverage", "COVERAGE", f"{len(coverage)} checks evaluated",
-                                 str(rep.get("generated_by") or ""), [[
-            KV("Evaluation coverage", [(str(k), "@" + _cov_status(v).value) for k, v in coverage.items()])]],
-            note="Missing or skipped checks are never counted as healthy.")
+                                 str(rep.get("generated_by") or ""), [
+            [KV("Evaluation coverage", [(str(k), "@" + _cov_status(v).value) for k, v in coverage.items()])],
+            [cov_card],
+        ], note="Missing or skipped checks are never counted as healthy.")
 
     return Session(
         id=sid, title=title, bays=bays,
@@ -599,4 +618,10 @@ def _specs_page(snap, claims, system, cpu, mem, disks, bat, display, ext) -> Pag
         rows.append(("OS wipe", f"{refurb}" + (" · recent wipe" if ext.get("is_recent_wipe") else "")))
         rows.append(("  wipe check", "@warn" if ext.get("is_recent_wipe") else "@pass"))
     note = "" if claims else 'No seller claims entered. Try :scan --claim-ram 16 --claim-storage 512 --claim-model "XPS 13"'
-    return Page("specs", "Specifications", "SPECS", "observed vs claimed", "", [[KV("Reconciliation", rows)]], note=note)
+    guide = Card("LISTING RECONCILIATION GUIDE", [
+        ("RAM Tolerance", "Allows ±1.2 GiB difference for firmware/iGPU reserved memory.", "t"),
+        ("Storage Tolerance", "Allows ±10% difference for decimal GB (1000^3) vs binary GiB (1024^3).", "t"),
+        ("Resale Clean-Wipe", "Compares OS install age against drive power-on hours.", "w"),
+        ("How to Check", "Run :scan --claim-ram 16 --claim-storage 512 --claim-model \"ThinkPad\"", "p"),
+    ])
+    return Page("specs", "Specifications", "SPECS", "observed vs claimed", "", [[KV("Reconciliation", rows)], [guide]], note=note)

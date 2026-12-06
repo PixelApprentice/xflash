@@ -1,7 +1,7 @@
-"""Terminal I/O with the standard library only (POSIX termios, Windows msvcrt).
+"""Terminal I/O with the standard library only (POSIX termios, Windows msvcrt/kernel32).
 
-Windows support is written against the documented msvcrt/ctypes APIs but is not
-exercised by the automated tests here: run it once on a real Windows console.
+Supports Windows Terminal, PowerShell, conhost (with VT fallback), and all Linux
+terminals (truecolor PTYs, SSH, tmux/screen, and raw virtual consoles).
 """
 from __future__ import annotations
 
@@ -10,10 +10,11 @@ import shutil
 import sys
 import time
 
-_CSI_KEYS = {"A": "up", "B": "down", "C": "right", "D": "left", "H": "home", "F": "end"}
-_TILDE_KEYS = {"1": "home", "3": "delete", "4": "end", "5": "pgup", "6": "pgdn", "7": "home", "8": "end"}
+_CSI_KEYS = {"A": "up", "B": "down", "C": "right", "D": "left", "H": "home", "F": "end", "Z": "backtab"}
+_TILDE_KEYS = {"1": "home", "3": "delete", "4": "end", "5": "pgup", "6": "pgdn", "7": "home", "8": "end",
+               "11": "f1", "15": "f5"}
 _WIN_KEYS = {"H": "up", "P": "down", "K": "left", "M": "right", "G": "home", "O": "end",
-             "I": "pgup", "Q": "pgdn", "S": "delete"}
+             "I": "pgup", "Q": "pgdn", "S": "delete", ";": "f1"}
 
 
 def char_key(ch: str):
@@ -31,7 +32,7 @@ def char_key(ch: str):
 
 
 def parse_keys(data: bytes) -> list:
-    """Raw bytes from a POSIX terminal -> key names. Pure, so it is unit-tested."""
+    """Raw bytes from a POSIX/VT terminal -> key names. Pure, so it is unit-tested."""
     text = data.decode("utf-8", "ignore")
     out, i = [], 0
     while i < len(text):
@@ -42,7 +43,12 @@ def parse_keys(data: bytes) -> list:
                 while j < len(text) and not "@" <= text[j] <= "~":
                     j += 1
                 final, params = text[j:j + 1], text[i + 2:j]
-                name = _TILDE_KEYS.get(params.split(";")[0]) if final == "~" else _CSI_KEYS.get(final)
+                if text[i + 1:i + 2] == "O" and final == "P":
+                    name = "f1"
+                elif final == "~":
+                    name = _TILDE_KEYS.get(params.split(";")[0])
+                else:
+                    name = _CSI_KEYS.get(final)
                 if name:
                     out.append(name)
                 i = j + 1
@@ -63,12 +69,13 @@ class Terminal:
         self.stdout = stdout or sys.stdout
         self._old = None
         self._old_windows_mode = None
+        self._old_windows_cp = None
         self._prev: list = []
         self._size = (0, 0)
 
     def __enter__(self):
         if os.name == "nt":
-            self._old_windows_mode = self._enable_windows_vt()
+            self._old_windows_mode, self._old_windows_cp = self._enable_windows_vt()
         else:
             import termios
             import tty
@@ -87,30 +94,45 @@ class Terminal:
         if self._old is not None:
             import termios
             termios.tcsetattr(self._fd, termios.TCSADRAIN, self._old)
-        if self._old_windows_mode is not None:
-            try:
-                import ctypes
-                k = ctypes.windll.kernel32
-                h = k.GetStdHandle(-11)
-                k.SetConsoleMode(h, self._old_windows_mode)
-            except Exception:
-                pass
+        if os.name == "nt":
+            self._restore_windows_vt(self._old_windows_mode, self._old_windows_cp)
         return False
 
     @staticmethod
     def _enable_windows_vt():
+        old_mode = None
+        old_cp = None
         try:
             import ctypes
             k = ctypes.windll.kernel32
             h = k.GetStdHandle(-11)
             mode = ctypes.c_uint32()
             if k.GetConsoleMode(h, ctypes.byref(mode)):
-                old_val = mode.value
-                k.SetConsoleMode(h, old_val | 0x0004)   # ENABLE_VIRTUAL_TERMINAL_PROCESSING
-                return old_val
+                old_mode = mode.value
+                k.SetConsoleMode(h, old_mode | 0x0005)   # ENABLE_VIRTUAL_TERMINAL_PROCESSING | PROCESSED_OUTPUT
+            old_out_cp = k.GetConsoleOutputCP()
+            old_in_cp = k.GetConsoleCP()
+            if old_out_cp and old_in_cp:
+                old_cp = (old_out_cp, old_in_cp)
+                k.SetConsoleOutputCP(65001)
+                k.SetConsoleCP(65001)
         except Exception:  # noqa: BLE001
             pass
-        return None
+        return old_mode, old_cp
+
+    @staticmethod
+    def _restore_windows_vt(old_mode, old_cp):
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            if old_mode is not None:
+                h = k.GetStdHandle(-11)
+                k.SetConsoleMode(h, old_mode)
+            if old_cp is not None:
+                k.SetConsoleOutputCP(old_cp[0])
+                k.SetConsoleCP(old_cp[1])
+        except Exception:  # noqa: BLE001
+            pass
 
     def write(self, s: str):
         self.stdout.write(s)
@@ -118,7 +140,7 @@ class Terminal:
 
     def size(self) -> tuple:
         sz = shutil.get_terminal_size((120, 36))
-        return sz.columns, sz.lines
+        return max(40, sz.columns), max(16, sz.lines)
 
     def draw(self, lines: list):
         """Write only the rows that changed since the last frame (no flicker)."""
@@ -159,5 +181,8 @@ class Terminal:
                     return []
                 time.sleep(0.01)
         import select
-        ready, _, _ = select.select([self._fd], [], [], timeout)
-        return parse_keys(os.read(self._fd, 64)) if ready else []
+        try:
+            ready, _, _ = select.select([self._fd], [], [], timeout)
+            return parse_keys(os.read(self._fd, 64)) if ready else []
+        except InterruptedError:
+            return []

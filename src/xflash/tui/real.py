@@ -72,6 +72,28 @@ def claims_from_options(raw: dict) -> dict:
     return out
 
 
+def _summarize_snapshot(snapshot: dict) -> str:
+    if not isinstance(snapshot, dict):
+        return "hardware snapshot collected"
+    parts = []
+    sys_info = snapshot.get("system") or {}
+    model = f"{sys_info.get('vendor', '')} {sys_info.get('model', '')}".strip()
+    if model:
+        parts.append(model)
+    mem = snapshot.get("memory") or {}
+    gib = mem.get("total_gib") or ((mem.get("total_bytes") or 0) / 1024 ** 3)
+    if gib:
+        parts.append(f"{gib:.1f} GiB RAM")
+    disks = (snapshot.get("storage") or {}).get("devices") or []
+    if disks and isinstance(disks[0], dict) and disks[0].get("capacity_bytes"):
+        parts.append(f"{disks[0]['capacity_bytes'] / 1e9:.0f} GB disk")
+    bat = snapshot.get("battery") or {}
+    if bat.get("design_capacity_mwh") and bat.get("full_charge_capacity_mwh"):
+        pct = min(100.0, bat["full_charge_capacity_mwh"] / bat["design_capacity_mwh"] * 100.0)
+        parts.append(f"{pct:.0f}% bat")
+    return " · ".join(parts) if parts else "hardware snapshot collected"
+
+
 class RealBackend(Backend):
     name = "xflash"
 
@@ -119,7 +141,7 @@ class RealBackend(Backend):
         if cancel.is_set():
             return
         emit(CheckUpdate(0, Status.WARN if note else Status.PASS, time.monotonic() - t0,
-                         note or "hardware snapshot collected"))
+                         note or _summarize_snapshot(snapshot)))
         t1 = time.monotonic()
         emit(CheckUpdate(1, Status.RUNNING))
         report = _analyze(snapshot)

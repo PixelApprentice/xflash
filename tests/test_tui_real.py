@@ -221,6 +221,31 @@ class AppIntegrationTests(unittest.TestCase):
                 app.run_command(cmd)
                 self.assertEqual((app.screen, app.page_id), ("page", pid))
 
+    def test_quick_keys_789_scrolling_and_view_cycling(self):
+        with patched():
+            app = self.app(size=(80, 24))
+            app.set_session(real.to_session(*fixture()))
+            self.assertEqual(app.lens, "expert")
+            app.handle_key("7")
+            self.assertEqual((app.screen, app.page_id), ("page", "specs"))
+            app.render()
+            app.handle_key("pgdn")
+            self.assertGreater(app.scroll, 0)
+            app.handle_key("home")
+            self.assertEqual(app.scroll, 0)
+            app.handle_key("right")
+            self.assertEqual((app.screen, app.page_id), ("page", "system"))
+            app.handle_key("9")
+            self.assertEqual((app.screen, app.page_id), ("page", "coverage"))
+            app.handle_key("r")
+            self.assertEqual(app.screen, "rules")
+            app.handle_key("enter")
+            self.assertEqual((app.screen, app.page_id), ("page", "battery"))
+            app.handle_key("backtab")
+            self.assertEqual(app.screen, "rules")
+            app.handle_key("0")
+            self.assertEqual(app.screen, "home")
+
     def test_history_and_load_by_session_id(self):
         from xflash.db import Database
         snap, rep = fixture()
@@ -290,6 +315,7 @@ class CliTests(unittest.TestCase):
             for color_mode in ("truecolor", "basic", "none"):
                 th = Theme(color=color_mode, unicode=True)
                 app = App(b, th, (110, 32))
+                app.lens_pref = "pixel"
                 app.set_session(s)
                 for bay in app.bays():
                     if not bay.target:

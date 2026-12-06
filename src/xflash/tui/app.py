@@ -56,6 +56,10 @@ class App:
         self.lens_pref: str = "auto"   # "auto" | "expert" | "pixel"
         self.screen, self.page_id = "home", ""
         self.bay = self.sel = self.pal = self.tick = 0
+        self.scroll = self.detail_scroll = 0
+        self._scroll_max = self._detail_max = 0
+        self._scroll_note = ""
+        self.issues_only = False
         self.filter = self.buf = self.msg = ""
         self.mode = "nav"            # nav | cmd | filter
         self.help = False
@@ -77,7 +81,8 @@ class App:
             return "expert"
         if self.lens_pref == "pixel":
             return "pixel"
-        return "pixel"
+        W, H = self.size
+        return "pixel" if W >= 120 and H >= 34 else "expert"
 
     # ───────────────────────── plumbing
     @staticmethod
@@ -95,20 +100,43 @@ class App:
         return any(c.name == name and (not c.needs or self.backend.supports(c.needs)) for c in self.commands)
 
     def set_session(self, s: Session, screen: str = "rules") -> None:
-        self.session, self.sel, self.filter = s, 0, ""
+        self.session, self.sel, self.filter, self.issues_only = s, 0, "", False
         self.goto(screen)
 
     def goto(self, screen: str, page_id: str = "") -> None:
         self.screen, self.page_id, self.help, self.mode = screen, page_id, False, "nav"
+        self.scroll = self.detail_scroll = 0
+        self._scroll_max = self._detail_max = 0
+        self._scroll_note = ""
 
     def current_page(self) -> Optional[Page]:
         return self.extra.get(self.page_id) or (self.session.pages.get(self.page_id) if self.session else None)
+
+    def scroll_window(self, lines: list, height: int, offset_attr: str = "scroll",
+                      max_attr: str = "_scroll_max") -> tuple[list, str]:
+        """Slice `lines` to `height` using app scroll state and return `(visible, note)`."""
+        height = max(1, height)
+        total = len(lines)
+        max_off = max(0, total - height)
+        setattr(self, max_attr, max_off)
+        off = clamp(getattr(self, offset_attr, 0), 0, max_off)
+        setattr(self, offset_attr, off)
+        vis = lines[off:off + height]
+        if max_off == 0:
+            return vis, ""
+        return vis, f"lines {off + 1}-{min(total, off + height)}/{total}"
 
     def rules_filtered(self) -> list:
         if not self.session:
             return []
         q = self.filter.lower()
-        return [f for f in self.session.findings if not q or q in f"{f.id} {f.name} {f.status.word}".lower()]
+        out = []
+        for f in self.session.findings:
+            if self.issues_only and f.status.bucket not in ("fail", "warn"):
+                continue
+            if not q or q in f"{f.id} {f.name} {f.status.word} {f.note}".lower():
+                out.append(f)
+        return out
 
     def counts(self) -> dict:
         c = {"fail": 0, "warn": 0, "open": 0, "pass": 0}
@@ -130,6 +158,44 @@ class App:
             else:
                 out.append(Bay(name, "—", Status.IDLE, sub="ready"))
         return out
+
+    def _ordered_views(self) -> list:
+        """Ordered views cycled by Tab / Shift-Tab / [ / ]."""
+        views = [("home", "")]
+        if self.session:
+            views.append(("rules", ""))
+            seen = set()
+            for b in self.bays():
+                if b.target and b.target != "rules" and b.target in self.session.pages and b.target not in seen:
+                    seen.add(b.target)
+                    views.append(("page", b.target))
+            for pid in ("specs", "system", "coverage"):
+                if pid in self.session.pages and pid not in seen:
+                    seen.add(pid)
+                    views.append(("page", pid))
+            for pid in self.session.pages:
+                if pid not in seen:
+                    seen.add(pid)
+                    views.append(("page", pid))
+        return views
+
+    def cycle_view(self, step: int) -> None:
+        views = self._ordered_views()
+        if len(views) <= 1:
+            self.msg = "no session loaded, press s or type :scan"
+            return
+        cur = (self.screen, self.page_id if self.screen == "page" else "")
+        try:
+            idx = views.index(cur)
+        except ValueError:
+            idx = 0
+        nxt_screen, nxt_pid = views[(idx + step) % len(views)]
+        if nxt_screen == "page":
+            for i, b in enumerate(self.bays()):
+                if b.target == nxt_pid:
+                    self.bay = i
+                    break
+        self.goto(nxt_screen, nxt_pid)
 
     # ───────────────────────── scan lifecycle
     def start_scan(self, opts: ScanOptions) -> None:
@@ -250,12 +316,43 @@ class App:
         b = bays[self.bay]
         if b.target == "rules":
             self.filter = ""
+            self.issues_only = False
             self.sel = next((k for k, f in enumerate(self.session.findings) if f.id == b.rule), 0)
             self.goto("rules")
         elif b.target in self.session.pages:
             self.goto("page", b.target)
         else:
             self.msg = f"no detail page for {b.name}"
+
+    def open_page(self, pid: str) -> None:
+        if not self.session:
+            self.msg = "no session loaded, press s or type :scan"
+            return
+        if pid not in self.session.pages:
+            self.msg = f"no {pid} page in this session"
+            return
+        self.goto("page", pid)
+
+    def _jump_from_finding(self, f) -> None:
+        if not self.session:
+            return
+        text = f"{f.id} {f.note}".lower()
+        mapping = (
+            (("battery", "power", "charge"), "battery"),
+            (("storage", "nvme", "disk", "smart", "media"), "storage"),
+            (("memory", "ram", "dimm"), "memory"),
+            (("cpu", "processor"), "cpu"),
+            (("thermal", "fan", "cooling"), "thermal"),
+            (("display", "panel", "edid", "screen"), "display"),
+            (("claim", "listing", "model", "wipe"), "specs"),
+            (("os", "boot", "system"), "system"),
+        )
+        for keys, pid in mapping:
+            if any(k in text for k in keys) and pid in self.session.pages:
+                self.goto("page", pid)
+                self.msg = f"opened {pid} page · press r to return to rules"
+                return
+        self.detail_scroll = 0 if self.detail_scroll >= self._detail_max else min(self._detail_max, self.detail_scroll + 4)
 
     @staticmethod
     def _debug() -> None:
@@ -297,25 +394,36 @@ class App:
             return
         if self.mode == "filter":
             if k == "esc":
-                self.filter, self.mode = "", "nav"
+                self.filter, self.mode, self.sel, self.detail_scroll = "", "nav", 0, 0
             elif k == "enter":
                 self.mode = "nav"
             elif k == "backspace":
-                self.filter = self.filter[:-1]
+                self.filter, self.sel, self.detail_scroll = self.filter[:-1], 0, 0
             elif len(k) == 1:
-                self.filter, self.sel = self.filter + k, 0
+                self.filter, self.sel, self.detail_scroll = self.filter + k, 0, 0
             return
+
         self.msg = ""
         n = len(self.rules_filtered()) if self.screen == "rules" else 0
         nb = len(self.bays())
         home = self.screen == "home"
         if k == "q":
             self.quit = True
-        elif k == "esc":
+        elif k in ("esc", "0", "backspace"):
             if not self.stop_scan():
                 self.goto("home")
         elif len(k) == 1 and k.isdigit() and 1 <= int(k) <= nb:
             self.open_bay(int(k) - 1)
+        elif k == "7":
+            self.open_page("specs")
+        elif k == "8":
+            self.open_page("system")
+        elif k == "9":
+            self.open_page("coverage")
+        elif k in ("tab", "]"):
+            self.cycle_view(1)
+        elif k in ("backtab", "["):
+            self.cycle_view(-1)
         elif k == ":":
             self.mode, self.buf, self.pal, self.help = "cmd", "", 0, False
         elif k == "/":
@@ -324,7 +432,7 @@ class App:
                 self.mode = "filter"
             else:
                 self.msg = "no session loaded, type :scan first"
-        elif k == "?":
+        elif k in ("?", "f1"):
             self.help = not self.help
         elif k == "r":
             if self.session:
@@ -333,19 +441,67 @@ class App:
                 self.msg = "no session loaded, press s or type :scan"
         elif k == "v":
             self.lens_pref = "expert" if self.lens == "pixel" else "pixel"
+            self.scroll = self.detail_scroll = 0
             self.msg = f"switched to {self.lens} lens"
         elif k == "s" and home:
             self.run_command("scan")
         elif k == "d" and home:
             self.run_command("diff")
-        elif home and k in ("right", "down", "l", "j"):
+        elif k == "!" and self.screen == "rules":
+            self.issues_only = not self.issues_only
+            self.sel = self.detail_scroll = 0
+            self.msg = "showing fail/warn findings only" if self.issues_only else "showing all findings"
+        elif k == "a" and self.screen == "rules":
+            self.filter, self.issues_only, self.sel, self.detail_scroll = "", False, 0, 0
+            self.msg = "cleared finding filters"
+        elif home and k in ("right", "l"):
             self.bay = min(nb - 1, self.bay + 1)
-        elif home and k in ("left", "up", "h", "k"):
+        elif home and k in ("left", "h"):
             self.bay = max(0, self.bay - 1)
-        elif k in ("down", "j"):
+        elif home and k in ("down", "j"):
+            if self._scroll_max > 0:
+                self.scroll = min(self._scroll_max, self.scroll + 2)
+            else:
+                self.bay = min(nb - 1, self.bay + 1)
+        elif home and k in ("up", "k"):
+            if self.scroll > 0:
+                self.scroll = max(0, self.scroll - 2)
+            else:
+                self.bay = max(0, self.bay - 1)
+        elif self.screen == "page" and k in ("right", "l"):
+            self.cycle_view(1)
+        elif self.screen == "page" and k in ("left", "h"):
+            self.cycle_view(-1)
+        elif self.screen == "rules" and k in ("down", "j"):
             self.sel = clamp(self.sel + 1, 0, max(0, n - 1))
-        elif k in ("up", "k"):
+            self.detail_scroll = 0
+        elif self.screen == "rules" and k in ("up", "k"):
             self.sel = clamp(self.sel - 1, 0, max(0, n - 1))
+            self.detail_scroll = 0
+        elif self.screen == "rules" and k in ("pgdn", "J", " "):
+            self.detail_scroll = min(self._detail_max, self.detail_scroll + 5)
+        elif self.screen == "rules" and k in ("pgup", "K"):
+            self.detail_scroll = max(0, self.detail_scroll - 5)
+        elif self.screen == "rules" and k == "home":
+            self.sel, self.detail_scroll = 0, 0
+        elif self.screen == "rules" and k == "end":
+            self.sel, self.detail_scroll = max(0, n - 1), 0
+        elif self.screen == "rules" and k == "enter":
+            shown = self.rules_filtered()
+            if shown:
+                self._jump_from_finding(shown[clamp(self.sel, 0, len(shown) - 1)])
+        elif k in ("down", "j"):
+            self.scroll = min(self._scroll_max, self.scroll + 1)
+        elif k in ("up", "k"):
+            self.scroll = max(0, self.scroll - 1)
+        elif k in ("pgdn", " "):
+            self.scroll = min(self._scroll_max, self.scroll + 6)
+        elif k == "pgup":
+            self.scroll = max(0, self.scroll - 6)
+        elif k in ("home", "g"):
+            self.scroll = 0
+        elif k in ("end", "G"):
+            self.scroll = self._scroll_max
         elif k == "enter" and home:
             if self.session:
                 self.open_bay(self.bay)
@@ -363,9 +519,24 @@ class App:
         th, g, bays = self.th, self.th.g, self.bays()
         D = lambda s: th.paint("ls", s)  # noqa: E731
         nb = len(bays)
-        if W < 100:
+        if W < 76:
             return [f"  {th.paint('w' if i == self.bay else 't3', str(i + 1))} {pad(b.name, 4)} "
                     f"{pad(b.value, 18)}{stext(th, b.status, self.tick, True)}" for i, b in enumerate(bays)] + [""]
+        if W < 100:
+            cw = max(20, (W - 8) // 3)
+            rows = []
+            for start in (0, 3):
+                cells = []
+                for i in range(start, min(start + 3, nb)):
+                    b = bays[i]
+                    sel = (i == self.bay)
+                    tag = th.paint("w" if sel else "t2", f"{i + 1} {b.name}", bold=sel)
+                    val = clip(b.value, max(6, cw - 15), g["ell"])
+                    st = stext(th, b.status, self.tick, True)
+                    cells.append(pad(f"{tag} {th.paint('t', val)} {st}", cw))
+                rows.append("  " + f" {D(g['v'])} ".join(cells))
+            extra = "  " + th.paint("t3", f"Views: [r] Findings  [7] Listing Specs  [8] System/OS  [9] Coverage  {g['dot']}  [0/Esc] Home")
+            return [*rows, extra]
         cw = clamp((W - 4 - (nb + 1)) // nb, 15, 22)
         top, r1, r2, r3, bot = D(g["Htl"]), D(g["Hv"]), D(g["Hv"]), D(g["Hv"]), D(g["Hbl"])
         for i, b in enumerate(bays):
@@ -387,19 +558,21 @@ class App:
         return ["  " + x for x in (top, r1, r2, r3, bot)]
 
     def _status(self) -> tuple:
-        th, s = self.th, self.session
+        s = self.session
         if self.screen == "scan" and self.scan:
             done = sum(c.status not in (Status.QUEUED, Status.RUNNING) for c in self.scan.checks)
-            return "w", "SCAN", f"reading hardware · {done} of {len(self.scan.checks)} checks", "esc stops, results are kept"
+            return "w", "SCAN", f"reading hardware · {done} of {len(self.scan.checks)} checks", "esc stops, partial results kept"
         if self.screen == "rules" and s:
             n = len(self.rules_filtered())
-            return "w", "INSPECT", f"{s.id} · rules", f"rule {self.sel + 1 if n else 0} of {n}"
+            tag = "issues only" if self.issues_only else ("filtered" if self.filter else "rules")
+            return "w", "INSPECT", f"{s.id} · {tag}", f"rule {self.sel + 1 if n else 0} of {n}"
         if self.screen == "page" and self.current_page():
             p = self.current_page()
-            return "w", p.label, p.summary, p.right
+            right = self._scroll_note or p.right
+            return "w", p.label, p.summary, right
         if s:
-            return "p", "READY", f"{s.id} loaded · offline · read only", ""
-        return "t3", "READY", "no session loaded · offline · read only", ""
+            return "p", "READY", f"{s.id} loaded · offline · read only", self._scroll_note or "1-6 bays · r rules · 7-9 specs/sys/cov"
+        return "t3", "READY", "no session loaded · offline · read only", "press s to inspect this laptop"
 
     def _status_bar(self, W: int) -> str:
         th = self.th
@@ -416,15 +589,30 @@ class App:
         if self.mode == "cmd":
             return "  " + th.paint("w", ":") + self.buf + cur
         if self.mode == "filter":
-            return "  " + th.paint("w", "/") + self.filter + cur
-        return "  " + th.paint("t3", self.msg or "press : for commands · / to filter · ? for help")
+            return "  " + th.paint("w", "/") + self.filter + cur + th.paint("t3", "   (enter keeps · esc clears)")
+        return "  " + th.paint("t3", self.msg or "press : for commands · Tab cycles views · ? for full navigation keys")
 
-    def _hotkeys(self) -> str:
+    def _hotkeys(self, W: int = 120) -> str:
         th = self.th
-        if self.screen == "home" and not self.session:
-            keys = [("s", "scan"), ("1-6", "bay"), ("v", "lens"), (":", "command"), ("?", "help"), ("q", "quit")]
+        compact = W < 100
+        if self.screen == "scan":
+            keys = [("esc", "stop"), ("?", "help"), ("q", "quit")] if compact else [
+                ("esc", "stop & keep partial"), ("?", "help"), ("q", "quit")
+            ]
+        elif self.screen == "rules":
+            keys = [("j/k", "rule"), ("PgDn", "scroll"), ("!", "issues"), ("/", "find"), (":", "cmd"), ("esc", "home")] if compact else [
+                ("j/k", "rule"), ("PgUp/Dn", "scroll"), ("!", "issues"), ("/", "filter"), ("enter", "open bay"), ("Tab", "next"), ("esc", "home")
+            ]
+        elif self.screen == "page":
+            keys = [("↑↓", "scroll"), ("←/→", "view"), ("r", "rules"), ("7-9", "extra"), (":", "cmd"), ("esc", "home")] if compact else [
+                ("↑↓/PgDn", "scroll"), ("←/→", "prev/next"), ("r", "rules"), ("7-9", "specs/sys/cov"), ("v", "lens"), ("esc", "home")
+            ]
+        elif self.screen == "home" and not self.session:
+            keys = [("s", "scan"), ("1-6", "bays"), ("v", "lens"), (":", "cmd"), ("?", "help"), ("q", "quit")]
         else:
-            keys = [("1-6", "bay"), ("j k", "move"), ("r", "rules"), ("v", "lens"), ("/", "filter"), (":", "command"), ("?", "help")]
+            keys = [("1-6", "bays"), ("7-9", "extra"), ("r", "rules"), ("Tab", "next"), (":", "cmd"), ("?", "help")] if compact else [
+                ("1-6", "bays"), ("7", "specs"), ("8", "sys"), ("9", "cov"), ("r", "rules"), ("Tab", "cycle"), ("v", "lens"), (":", "cmd"), ("?", "help")
+            ]
         return "  " + "  ".join(th.chip("t3", f" {k} ") + th.paint("t3", " " + t) for k, t in keys)
 
     def _box(self, title: str, lines: list, w: int) -> list:
@@ -437,10 +625,15 @@ class App:
     def _overlay(self, W: int):
         th, w = self.th, min(76, W - 8)
         if self.help:
-            return self._box("Keys", ["j k / ↑ ↓   move          1-6   open a bay        h l   pick a bay",
-                                      "enter       open          /     filter rules      :     command palette",
-                                      "r           rules         v     switch lens       s     scan",
-                                      "esc         back/home     ?     this help         q     quit"], w)
+            return self._box("Navigation & Keys", [
+                "1-6         open hardware bay     7 / 8 / 9   specs / system / coverage",
+                "Tab / S-Tab cycle all screens     ← / →       prev/next page (or home bay)",
+                "j k / ↑ ↓   move or scroll        PgUp / PgDn scroll detail/page",
+                "r           findings & rules      enter       open bay / jump to finding",
+                "/           search rules          ! / a       issues only / show all",
+                "v           switch pixel/expert   :           command palette",
+                "s           run live scan         esc / 0     back home (? closes help)",
+            ], w)
         if self.mode == "cmd":
             m = self.entries(self.buf)[:7]
             self.pal = clamp(self.pal, 0, max(0, len(m) - 1))
@@ -456,6 +649,7 @@ class App:
     def render(self) -> list:
         W, H = self.size
         th = self.th
+        self._scroll_note = ""
         strip = self._strip(W)
         hb = max(4, H - len(strip) - 3)
         try:
@@ -476,7 +670,7 @@ class App:
                 at = hb - len(ov) + k
                 if at >= 0:
                     body[at] = "  " + line
-        lines = [*strip, *body, self._status_bar(W), self._cmd_line(), self._hotkeys()][:H]
+        lines = [*strip, *body, self._status_bar(W), self._cmd_line(), self._hotkeys(W)][:H]
         return [clip(th.safe(x), W, th.g["ell"]) for x in lines]   # transliterate first: it can widen text
 
     @staticmethod

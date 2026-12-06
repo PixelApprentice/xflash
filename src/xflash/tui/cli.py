@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import os
 import sys
 from typing import Optional
 
@@ -116,6 +117,14 @@ def main(argv: Optional[list] = None, backend: Optional[Backend] = None, stdout=
     if not sys.stdin.isatty():
         print("xflash tui needs an interactive terminal. Use --plain for piped output.", file=sys.stderr)
         return 2
+    if theme.color == "none" and not args.no_color and os.name == "nt":
+        # Legacy Windows console without VT processing cannot render full-screen alternate buffer escapes cleanly.
+        from .theme import _windows_vt_ready
+        if not _windows_vt_ready():
+            session = backend.load(session_ref) if session_ref else (
+                backend.load("demo") if backend.is_demo else run_scan_blocking(backend))
+            print(render_plain(theme, session), file=out)
+            return 0
     app = App(backend, theme)
     app.lens_pref = getattr(args, "lens", "auto")
     if session_ref:

@@ -683,6 +683,71 @@ class WindowsTerminalTests(unittest.TestCase):
         th_pipe = Theme.detect(stream=_FakeStream(tty=False), no_color=False, ascii_only=False, env=env)
         self.assertEqual(th_pipe.color, "none")
 
+    def test_linux_terminal_variants_and_paint2_basic(self):
+        from xflash.tui.theme import Theme
+
+        class _FakeStream:
+            def __init__(self, tty=True, encoding="utf-8"):
+                self._tty = tty
+                self.encoding = encoding
+
+            def isatty(self):
+                return self._tty
+
+        # SSH / tmux / xterm-256color without COLORTERM -> 256-color + Unicode
+        th_ssh = Theme.detect(stream=_FakeStream(tty=True), env={"TERM": "xterm-256color", "LANG": "en_US.UTF-8"})
+        self.assertEqual(th_ssh.color, "256")
+        self.assertTrue(th_ssh.unicode)
+        self.assertIn("38;5;", th_ssh.paint2("p", "w", "▀"))
+        self.assertIn("48;5;", th_ssh.paint2("p", "w", "▀"))
+
+        # Linux kernel virtual console (/dev/tty1) -> basic ANSI + safe ASCII glyphs
+        th_tty = Theme.detect(stream=_FakeStream(tty=True), env={"TERM": "linux", "LANG": "en_US.UTF-8"})
+        self.assertEqual(th_tty.color, "basic")
+        self.assertFalse(th_tty.unicode)
+        p2 = th_tty.paint2("p", "w", "#")
+        self.assertIn("32;43m", p2)
+
+        # Minimal container / C locale -> ASCII glyphs
+        th_c = Theme.detect(stream=_FakeStream(tty=True), env={"TERM": "xterm", "LC_ALL": "C"})
+        self.assertEqual(th_c.color, "basic")
+        self.assertFalse(th_c.unicode)
+
+    def test_navigation_scrolling_and_responsive_lens(self):
+        from xflash.tui.term import parse_keys
+
+        # Extended Linux key sequences
+        self.assertEqual(parse_keys(b"\x1b[Z\x1bOP\x1b[11~"), ["backtab", "f1", "f1"])
+
+        # Auto lens adapts to terminal dimensions (expert below 120x34, pixel at 120x34+)
+        small = loaded_app(THEMES["truecolor"], (80, 24))
+        self.assertEqual(small.lens, "expert")
+        large = loaded_app(THEMES["truecolor"], (120, 34))
+        self.assertEqual(large.lens, "pixel")
+
+        # Demo session navigation, scrolling, Tab cycling, and ! issues filter
+        app = loaded_app(THEMES["none"], (80, 24))
+        app.handle_key("2")
+        self.assertEqual((app.screen, app.page_id), ("page", "storage"))
+        app.render()
+        app.handle_key("pgdn")
+        self.assertGreater(app.scroll, 0)
+        app.handle_key("home")
+        self.assertEqual(app.scroll, 0)
+        app.handle_key("right")
+        self.assertEqual((app.screen, app.page_id), ("page", "memory"))
+        app.handle_key("0")
+        self.assertEqual(app.screen, "home")
+        app.handle_key("tab")
+        self.assertEqual(app.screen, "rules")
+        total_rules = len(app.rules_filtered())
+        app.handle_key("!")
+        self.assertLess(len(app.rules_filtered()), total_rules)
+        app.handle_key("a")
+        self.assertEqual(len(app.rules_filtered()), total_rules)
+        app.handle_key("enter")
+        self.assertEqual((app.screen, app.page_id), ("page", "battery")) if "battery" in app.session.pages else None
+
 
 if __name__ == "__main__":
     unittest.main()
