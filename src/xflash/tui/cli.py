@@ -69,7 +69,7 @@ def _snapshot(app: App, name: str, backend: Backend, args) -> None:
 
     if session_ref:
         app.set_session(backend.load(session_ref))
-    elif name != "home":
+    elif name not in ("home", "help", "palette"):
         if backend.is_demo:
             app.set_session(backend.load("demo"))
         else:

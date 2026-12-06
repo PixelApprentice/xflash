@@ -1,0 +1,43 @@
+{
+  "name": "@pixelapprentice/xflash",
+  "version": "3.1.0",
+  "description": "Xflash: Check before you pay. Offline-first laptop hardware diagnostics, TUI, discrepancy detector, and buyer assurance.",
+  "license": "MIT",
+  "author": "PixelApprentice",
+  "homepage": "https://github.com/PixelApprentice/xflash#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PixelApprentice/xflash.git"
+  },
+  "bugs": {
+    "url": "https://github.com/PixelApprentice/xflash/issues"
+  },
+  "keywords": [
+    "xflash",
+    "laptop",
+    "hardware-diagnostics",
+    "tui",
+    "battery-health",
+    "nvme",
+    "smartctl",
+    "offline-first"
+  ],
+  "engines": {
+    "node": ">=16"
+  },
+  "bin": {
+    "xflash": "./bin/xflash.js"
+  },
+  "files": [
+    "bin/",
+    "python/",
+    "!**/__pycache__/**",
+    "!**/*.pyc",
+    "!**/*.sqlite3",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node test/runner.test.js"
+  }
+}

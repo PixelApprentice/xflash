@@ -25,3 +25,5 @@ tab_*.png
 .agents/skills/ui-ux-pro-max
 .agents/skills/web-design-guidelines
 .taste-skill/
+distribution/npm/python/
+distribution/npm/*.tgz
