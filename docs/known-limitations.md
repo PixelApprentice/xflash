@@ -49,3 +49,8 @@ As of this starter pack:
 ## v2.2.0 Portable Zero-Trace Mode Notes
 - When run from a read-only USB media (e.g. write-protected drive or ISO9660 filesystem), SQLite and report writing will fail if the directory is non-writable. Aegis requires writable storage on the portable drive to save sessions and reports into `aegis_data/` and `aegis_reports/`.
 - Parallelized collector execution (`ThreadPoolExecutor`) runs up to 8 threads concurrently. On single-core vintage CPUs, operations will interleave via Python GIL, falling back gracefully without performance penalties.
+
+## v3.1.0 TUI & Distribution Verification Notes
+- TUI (`xflash tui`), CLI (`xflash scan`), clean wheel/sdist packaging, npm bridge (`@pixelapprentice/xflash`), Linux PyInstaller single-file binary, and portable USB zip bundling are verified on Linux (`x86_64`).
+- Windows executable packaging (`release-binaries.yml`), Windows npm bridge execution (`tests.yml` `windows-latest`), and macOS CI checks are defined in `.github/workflows/` and rely on GitHub Actions runners (not executed on physical Windows or macOS hardware in this workspace).
+- `RealBackend.diff` and `RealBackend.tool` remain unimplemented in the TUI (`NotSupported`); use `:export` or `:serve` when needed, noting the web dashboard remains experimental.

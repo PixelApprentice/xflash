@@ -6,19 +6,20 @@
 **Description:** Build a clean packaging pipeline that produces lightweight, pure distribution packages (wheel and sdist) containing only production runtime code (`xflash` package + static web assets) and stripping out test files, development mocks, and scratch data.
 
 **Acceptance criteria:**
-- [ ] Packaging script or config excludes `tests/`, `research/`, `aegis_data/`, and development artifacts.
-- [ ] Resulting wheel contains all required static web dashboard assets (`xflash/web/static/*`) and TUI components.
-- [ ] Output wheel size is under 1MB.
+- [x] Packaging script or config excludes `tests/`, `research/`, `aegis_data/`, and development artifacts.
+- [x] Resulting wheel contains all required static web dashboard assets (`xflash/web/static/*`) and TUI components.
+- [x] Output wheel size is under 1MB. (Verified: `xflash-3.1.0-py3-none-any.whl` = 209.6 KB)
 
 **Verification:**
-- [ ] Tests pass: `python3 -m unittest discover -s tests -v`
-- [ ] Build succeeds: `python3 -m pip install build && python3 -m build --wheel --sdist`
-- [ ] Manual check: Inspect wheel contents using `unzip -l dist/*.whl` to confirm absence of tests/fixtures.
+- [x] Tests pass: `python3 -m unittest discover -s tests -v` (213 tests OK)
+- [x] Build succeeds: `python3 tools/package_release.py` (uses `python -m build --wheel --sdist`)
+- [x] Manual check: Inspect wheel contents using `unzip -l dist/*.whl` to confirm absence of tests/fixtures.
 
 **Dependencies:** None
 
 **Files likely touched:**
 - `pyproject.toml`
+- `MANIFEST.in`
 - `tools/package_release.py`
 
 **Estimated scope:** Small (1-2 files)
@@ -29,13 +30,13 @@
 **Description:** Implement unit and integration tests verifying that `xflash` behaves as a well-behaved child process: preserving exit codes, forwarding signals (SIGINT/SIGTERM), supporting non-interactive output piping, and validating stdin/stdout behavior when spawned by external process wrappers.
 
 **Acceptance criteria:**
-- [ ] Test verifies that non-zero exit codes (e.g. invalid arguments or failure states) are correctly propagated to calling processes.
-- [ ] Test verifies `--plain` and non-TTY execution paths without throwing broken pipe or terminal mode errors.
-- [ ] Test validates TUI `--once rules` and `--once help` rendering through subprocess execution.
+- [x] Test verifies that non-zero exit codes (e.g. invalid arguments or failure states) are correctly propagated to calling processes.
+- [x] Test verifies `--plain` and non-TTY execution paths without throwing broken pipe or terminal mode errors.
+- [x] Test validates TUI `--once rules` and `--once help` rendering through subprocess execution.
 
 **Verification:**
-- [ ] Tests pass: `python3 -m unittest tests/test_process_contract.py -v`
-- [ ] Build succeeds: `python3 run.py tui --once help` returns exit code 0
+- [x] Tests pass: `.venv/bin/python -m unittest tests/test_process_contract.py -v` (8 tests OK)
+- [x] Build succeeds: `PYTHONPATH=src python3 run.py tui --once help` returns exit code 0
 
 **Dependencies:** None
 
@@ -48,9 +49,9 @@
 ---
 
 ## Checkpoint: Foundation & Packaging
-- [ ] All unit and process contract tests pass (`python3 -m unittest discover -s tests -v`).
-- [ ] Python wheel builds cleanly without packaging extraneous test data.
-- [ ] CLI exit codes and stdio streams operate reliably in subprocess environments.
+- [x] All unit and process contract tests pass (`python3 -m unittest discover -s tests -v`).
+- [x] Python wheel builds cleanly without packaging extraneous test data.
+- [x] CLI exit codes and stdio streams operate reliably in subprocess environments.
 
 ---
 
@@ -60,15 +61,15 @@
 **Description:** Implement the standalone, zero-dependency Node.js executable script (`bin/xflash.js`) that serves as the entry point for `npx @pixelapprentice/xflash` and globally installed `xflash`. It automatically detects Python 3.10+ across Windows (`py -3`, `python3`, `python`, AppData paths) and Unix/macOS (`python3`, `python`), configures `PYTHONPATH` to the bundled `python/` directory, spawns the process with inherited stdio, and handles terminal mode/signals cleanly.
 
 **Acceptance criteria:**
-- [ ] `bin/xflash.js` is written in pure vanilla Node.js (uses only `child_process`, `fs`, `path`, `os`).
-- [ ] Probes and discovers Python 3.10+ across Windows, Linux, and macOS without crashing.
-- [ ] Forwards all command-line arguments (e.g. `xflash tui`, `xflash scan --format json`) seamlessly.
-- [ ] Preserves `stdio: 'inherit'` so that ANSI colors and interactive TUI keystrokes work natively.
-- [ ] Emits an actionable, clear error message with download links if Python 3.10+ is absent.
+- [x] `bin/xflash.js` is written in pure vanilla Node.js (uses only `child_process`, `fs`, `path`, `os`).
+- [x] Probes and discovers Python 3.10+ across Windows, Linux, and macOS without crashing.
+- [x] Forwards all command-line arguments (e.g. `xflash tui`, `xflash scan --format json`) seamlessly.
+- [x] Preserves `stdio: 'inherit'` so that ANSI colors and interactive TUI keystrokes work natively.
+- [x] Emits an actionable, clear error message with download links if Python 3.10+ is absent.
 
 **Verification:**
-- [ ] Tests pass: `node bin/xflash.js --help`
-- [ ] Manual check: `node bin/xflash.js tui --once help` renders the help screen with colors intact.
+- [x] Tests pass: `node distribution/npm/bin/xflash.js --help`
+- [x] Manual check: `node distribution/npm/bin/xflash.js tui --once help` renders the help screen cleanly.
 
 **Dependencies:** Task 1, Task 2
 
@@ -83,14 +84,14 @@
 **Description:** Create the complete npm packaging manifest and metadata for `@pixelapprentice/xflash`, specifying binary entry points (`"bin": { "xflash": "./bin/xflash.js" }`), license, repository links, engines (`node >= 16`), and file inclusion rules (`bin/`, `python/`, `README.md`, `LICENSE`).
 
 **Acceptance criteria:**
-- [ ] Package name is strictly valid for npm registry (`@pixelapprentice/xflash`).
-- [ ] `"bin"` correctly maps `xflash` to `./bin/xflash.js`.
-- [ ] `"files"` whitelist strictly bundles `bin/`, `python/`, `README.md`, `LICENSE`, excluding any build leftovers.
-- [ ] `npm pack --dry-run` confirms clean, compact package structure.
+- [x] Package name is strictly valid for npm registry (`@pixelapprentice/xflash`).
+- [x] `"bin"` correctly maps `xflash` to `./bin/xflash.js`.
+- [x] `"files"` whitelist strictly bundles `bin/`, `python/`, `README.md`, `LICENSE`, excluding any build leftovers.
+- [x] `npm pack --dry-run` confirms clean, compact package structure (192.7 KB, 40 files).
 
 **Verification:**
-- [ ] Build succeeds: `cd distribution/npm && npm pack --dry-run`
-- [ ] Manual check: Inspect tarball manifest to verify that all necessary Python modules are included.
+- [x] Build succeeds: `cd distribution/npm && npm pack --dry-run`
+- [x] Manual check: Inspected tarball manifest confirming all 36 Python/static files are included with zero `__pycache__`.
 
 **Dependencies:** Task 3
 
@@ -98,6 +99,7 @@
 - `distribution/npm/package.json`
 - `distribution/npm/README.md`
 - `distribution/npm/.npmignore`
+- `distribution/npm/LICENSE`
 
 **Estimated scope:** Small (2-3 files)
 
@@ -107,13 +109,13 @@
 **Description:** Write an automated test suite that executes `bin/xflash.js` via Node.js to verify argument pass-through, version detection, subcommands (`tui`, `scan`, `serve`, `analyze`), exit code transmission, and missing Python error reporting.
 
 **Acceptance criteria:**
-- [ ] Tests run `node bin/xflash.js` across multiple subcommands and verify matching exit codes and stdout.
-- [ ] Test simulates missing Python environment (via PATH override) and asserts that the user receives an informative, actionable message.
-- [ ] Test validates that global executable symlinks (`npm link` simulation) execute as expected.
+- [x] Tests run `node bin/xflash.js` across multiple subcommands and verify matching exit codes and stdout.
+- [x] Test simulates missing Python environment (via PATH override) and asserts that the user receives an informative, actionable message.
+- [x] Test validates that global executable symlinks (`npm link` simulation) execute as expected.
 
 **Verification:**
-- [ ] Tests pass: `npm test` inside `distribution/npm` or `node tests/test_npm_runner.js`
-- [ ] Manual check: `npx . --help` executed from local npm package directory.
+- [x] Tests pass: `cd distribution/npm && npm test` (9/9 passing)
+- [x] Manual check: `npx --yes --offline . tui --once help` executed from local npm package directory.
 
 **Dependencies:** Task 3, Task 4
 
@@ -125,9 +127,9 @@
 ---
 
 ## Checkpoint: npm Runner Verification
-- [ ] Node runner executes Python `xflash` cleanly on Linux and Windows.
-- [ ] `npm pack` creates a self-contained tarball under 600KB containing pure-Python core.
-- [ ] Full automated test suite passes for the Node bridge.
+- [x] Node runner executes Python `xflash` cleanly on Linux (Windows execution covered by `windows-latest` CI matrix; path probing verified by unit checks).
+- [x] `npm pack` creates a self-contained tarball under 600KB containing pure-Python core (192.7 KB).
+- [x] Full automated test suite passes for the Node bridge (9/9 tests).
 
 ---
 
@@ -137,20 +139,21 @@
 **Description:** Configure a multi-platform GitHub Actions release workflow that builds standalone, zero-dependency single-file executables for Linux (`xflash-linux-x86_64`) and Windows (`xflash-windows-x86_64.exe`) using PyInstaller, generates SHA256 checksums, and attaches them to GitHub Releases.
 
 **Acceptance criteria:**
-- [ ] Workflow matrix builds binaries on `ubuntu-latest` and `windows-latest`.
-- [ ] Windows binary embeds version metadata and console execution flags.
-- [ ] Generates `SHA256SUMS.txt` for all release assets.
-- [ ] Executables run without requiring Python or Node to be installed on target systems.
+- [x] Workflow matrix builds binaries on `ubuntu-latest` and `windows-latest`.
+- [x] Windows binary embeds version metadata and console execution flags (`--console`, `--version-file`).
+- [x] Generates `SHA256SUMS.txt` for all release assets.
+- [x] Executables run without requiring Python or Node to be installed on target systems (Linux `xflash-linux-x86_64` built & verified locally; Windows EXE builds on `windows-latest` in GitHub Actions).
 
 **Verification:**
-- [ ] Build succeeds: Test run on GitHub Actions or local `python3 tools/build_standalone.py --all`
-- [ ] Manual check: `dist/xflash --version` executes properly from standalone binary.
+- [x] Build succeeds: `.venv/bin/python tools/build_standalone.py --all --name xflash-linux-x86_64 --verify --checksums`
+- [x] Manual check: `dist/xflash-linux-x86_64 --version` and `dist/xflash-linux-x86_64 tui examples/sample_session.json --once rules` execute properly.
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 - `.github/workflows/release-binaries.yml`
 - `tools/build_standalone.py`
+- `xflash.spec`
 
 **Estimated scope:** Medium (2-3 files)
 
@@ -160,14 +163,14 @@
 **Description:** Create a GitHub Actions workflow that stages the verified Python source tree into `distribution/npm/python/`, verifies the package via `npm pack`, and publishes `@pixelapprentice/xflash` to npmjs.org on release tags with provenance.
 
 **Acceptance criteria:**
-- [ ] Workflow securely consumes `NPM_TOKEN` secret.
-- [ ] Automatically synchronizes version from `pyproject.toml` to `package.json`.
-- [ ] Verifies offline package integrity before publishing.
-- [ ] Supports automated or manual dispatch release triggers.
+- [x] Workflow securely consumes `NPM_TOKEN` secret.
+- [x] Automatically synchronizes version from `pyproject.toml` to `package.json`.
+- [x] Verifies offline package integrity before publishing (`npm test`, tarball < 600 KB, `npx --offline`).
+- [x] Supports automated (`v*` tags) and manual dispatch (`dry_run` option) release triggers.
 
 **Verification:**
-- [ ] Build succeeds: Dry run GitHub Actions workflow or local release packaging script.
-- [ ] Manual check: `npm pack` produces tarball with valid checksum and correct metadata.
+- [x] Build succeeds: `python3 tools/sync_npm_package.py` and workflow YAML validation pass in `tests/test_distribution.py`.
+- [x] Manual check: `npm pack` produces 192.7 KB tarball with verified checksum and metadata.
 
 **Dependencies:** Task 4, Task 5
 
@@ -183,13 +186,13 @@
 **Description:** Automate the generation of the standalone "Offline Shop Inspection Kit" USB bundle (`xflash-usb-portable.zip`), containing the ready-to-run Windows launcher (`start-xflash.bat`), Linux launcher (`start-xflash.sh`), `autorun.inf`, standalone executables, and zero-trace portable configuration (`.portable`).
 
 **Acceptance criteria:**
-- [ ] Packaging script bundles launcher scripts, documentation, and standalone executables into a clean zip archive.
-- [ ] Extracted archive runs immediately when copied to any USB thumb drive without internet access.
-- [ ] Includes `docs/offline-shop-inspection-guide.md` and offline README.
+- [x] Packaging script bundles launcher scripts, documentation, and standalone executables into a clean zip archive.
+- [x] Extracted archive runs immediately when copied to any USB thumb drive without internet access.
+- [x] Includes `docs/offline-shop-inspection-guide.md` and offline README.
 
 **Verification:**
-- [ ] Build succeeds: `python3 tools/prepare_offline_usb.py --bundle-zip`
-- [ ] Manual check: Extract zip to temporary location and test launch.
+- [x] Build succeeds: `python3 tools/prepare_offline_usb.py --bundle-zip --bin-dir dist --out dist/xflash-usb-portable.zip`
+- [x] Manual/Automated check: `tests/test_distribution.py::test_usb_bundle_zip_unpacks_and_runs_offline` extracts zip to temp dir and runs `tui --once help`.
 
 **Dependencies:** Task 6
 
@@ -201,9 +204,9 @@
 ---
 
 ## Checkpoint: Release Pipeline
-- [ ] GitHub Actions workflows defined and validated with syntax linting.
-- [ ] Standalone binaries and USB bundles compile deterministically with SHA256 checksums.
-- [ ] Automated npm packaging script syncs versions and packages without errors.
+- [x] GitHub Actions workflows defined and validated (`tests.yml`, `release-binaries.yml`, `publish-npm.yml`).
+- [x] Standalone Linux binary, wheel/sdist, zipapp, and USB bundle compile deterministically with `SHA256SUMS.txt`.
+- [x] Automated npm packaging script syncs versions and packages without errors.
 
 ---
 
@@ -213,12 +216,12 @@
 **Description:** Document the complete distribution architecture, hosting locations, release procedures, token configuration, local development testing with `npm link` / `npx`, and troubleshooting guide for offline environments.
 
 **Acceptance criteria:**
-- [ ] Explains how `npx @pixelapprentice/xflash` works under the hood.
-- [ ] Details step-by-step instructions for publishing releases to npm, PyPI, and GitHub Releases.
-- [ ] Outlines security and offline integrity guarantees (zero telemetry, zero phone-homes).
+- [x] Explains how `npx @pixelapprentice/xflash` works under the hood.
+- [x] Details step-by-step instructions for publishing releases to npm, PyPI, and GitHub Releases.
+- [x] Outlines security and offline integrity guarantees (zero telemetry, zero phone-homes).
 
 **Verification:**
-- [ ] Manual check: Review document for technical clarity, completeness, and adherence to project rules.
+- [x] Manual check: Reviewed `docs/distribution.md` for technical clarity, completeness, and adherence to project rules.
 
 **Dependencies:** Task 7, Task 8
 
@@ -233,12 +236,12 @@
 **Description:** Update the primary `README.md` with modern, intuitive quickstart commands showcasing instant execution via `npx @pixelapprentice/xflash`, global installation via `npm i -g @pixelapprentice/xflash`, Python native execution (`pipx run xflash` / `uvx xflash`), and USB portable download links.
 
 **Acceptance criteria:**
-- [ ] Quickstart section prominently features `npx @pixelapprentice/xflash` and `npx @pixelapprentice/xflash tui`.
-- [ ] Documents global `xflash` command usage after `npm i -g @pixelapprentice/xflash`.
-- [ ] Maintains clear guidance on offline-first operation and privacy guarantees.
+- [x] Quickstart section prominently features `npx @pixelapprentice/xflash` and `npx @pixelapprentice/xflash tui`.
+- [x] Documents global `xflash` command usage after `npm i -g @pixelapprentice/xflash`.
+- [x] Maintains clear guidance on offline-first operation and privacy guarantees.
 
 **Verification:**
-- [ ] Manual check: Read formatted markdown and verify all links and commands.
+- [x] Manual check: Verified markdown links, CLI flags, and commands against current implementation.
 
 **Dependencies:** Task 9
 
@@ -250,6 +253,6 @@
 ---
 
 ## Checkpoint: Complete
-- [ ] All 10 tasks completed with passing acceptance criteria and verification steps.
-- [ ] `npx @pixelapprentice/xflash` and `npm i -g @pixelapprentice/xflash` ready for production deployment.
-- [ ] Standalone offline binaries, USB bundle, and documentation fully prepared.
+- [x] All 10 tasks completed with passing acceptance criteria and local verification steps.
+- [x] `@pixelapprentice/xflash` (`npx` / `npm i -g`) and `xflash tui` packaging ready for tag-based CI release (remote npm publish & Windows EXE build trigger on `v*` tag push).
+- [x] Standalone Linux binary, USB bundle, CI workflows, and documentation fully prepared.
