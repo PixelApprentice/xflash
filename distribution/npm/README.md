@@ -35,7 +35,7 @@ xflash scan
 ## Requirements
 
 - **Node.js 16+** (for `npx` / `npm` wrapper)
-- **Python 3.10+** on the host machine (auto-discovered across Linux, macOS, and Windows).  
+- **Python 3.10+** on the host machine (auto-discovered across Windows 10/11 and Linux distributions including side-by-side `python3.10`–`python3.14` installs).  
   If Python is unavailable on a target laptop, download the standalone single-file binaries from [GitHub Releases](https://github.com/PixelApprentice/xflash/releases).
 
 ## License

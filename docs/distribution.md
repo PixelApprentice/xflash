@@ -29,9 +29,9 @@ The npm package `@pixelapprentice/xflash` lives in `distribution/npm/` and conta
    - Probes for a compatible **Python 3.10+** interpreter:
      - Optional override: `XFLASH_PYTHON` environment variable.
      - Windows: `py -3`, `python3`, `python`, `%LOCALAPPDATA%\Programs\Python\Python3*\python.exe`, and `%ProgramFiles%\Python3*\python.exe`.
-     - Linux / macOS: `python3`, `python`.
+     - Linux: `python3`, `python3.14`–`python3.10` (for LTS distros with side-by-side Python installs), and `python`.
    - Prepends the bundled `python/` directory to `PYTHONPATH`, sets `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`, and `PYTHONDONTWRITEBYTECODE=1` (avoiding `.pyc` writes in cached directories).
-   - Spawns `python -m xflash <args>` with `stdio: 'inherit'` so ANSI truecolor, half-block pixel sprites, and raw terminal keystrokes (`termios` on POSIX, `msvcrt` on Windows) work natively.
+   - Spawns `python -m xflash <args>` with `stdio: 'inherit'` so ANSI truecolor, 256-color SSH/tmux, half-block pixel sprites, and raw terminal keystrokes (`termios` on Linux, `msvcrt` on Windows) work natively.
    - Forwards `SIGINT` and `SIGTERM` and propagates the exact child exit code (`0` clean, `1` high-risk/critical findings, `2` CLI usage/input error, `127` Python 3.10+ missing).
 3. **Missing Python Guidance:**  
    If no Python 3.10+ interpreter is detected, `bin/xflash.js` prints OS-specific installation instructions plus a direct link to the zero-Python standalone binaries on GitHub Releases.
@@ -83,9 +83,10 @@ python3 tools/prepare_offline_usb.py --bundle-zip --bin-dir dist --out dist/xfla
 All release pipelines are automated via GitHub Actions in `.github/workflows/`:
 
 ### A. Continuous Verification (`.github/workflows/tests.yml`)
-Runs on every push and pull request across `ubuntu-latest`, `windows-latest`, and `macos-latest` (Python 3.10–3.13 + Node 20):
+Runs on every push and pull request across `ubuntu-latest` and `windows-latest` (Python 3.10–3.13 + Node 20):
 - Full Python unit, TUI, and process contract suite (`python -m unittest discover -s tests -v`)
-- CLI & TUI smoke checks (`xflash --version`, `xflash tui --once help`, `xflash tui examples/sample_session.json --plain`)
+- CLI & TUI smoke checks (`xflash --version`, `xflash tui --once help`, `xflash tui examples/sample_session.json --once rules --width 80 --height 24`, `xflash tui examples/sample_session.json --plain`)
+- Linux terminal compatibility checks (`TERM=linux LC_ALL=C` and `TERM=xterm-256color`)
 - Clean wheel build verification (`tools/package_release.py`)
 - Cross-platform npm bridge test suite (`distribution/npm/test/runner.test.js` + `npm pack --dry-run`)
 

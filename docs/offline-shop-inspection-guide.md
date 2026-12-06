@@ -39,7 +39,7 @@ USB_FLASH_DRIVE/
 
 Before going to the store, prepare your USB drive using your home computer:
 
-### On Linux or macOS:
+### On Linux:
 ```bash
 # Clone Xflash to your USB drive
 git clone https://github.com/PixelApprentice/xflash.git /media/your-usb/xflash

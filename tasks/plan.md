@@ -20,9 +20,9 @@ To fulfill the requirement to *"host offline version of this application separat
 
 ### 2. Node.js Launcher Bridge (`bin/xflash.js`)
 - Standard-library-only Node script (no `node_modules` dependencies) supporting Node >= 16.
-- Detects the best available Python 3.10+ interpreter on the host machine:
+- Detects the best available Python 3.10+ interpreter on Windows & Linux:
   - Windows: probes `py -3`, `python3`, `python`, and known registry/AppData paths.
-  - Linux / macOS: probes `python3`, `python`.
+  - Linux: probes `python3`, `python3.14`–`python3.10` (side-by-side LTS installs), `python`.
 - Forwards terminal stdio (`stdio: 'inherit'`) and preserves raw terminal modes, ANSI truecolor, and interactive keyboard input (`msvcrt` on Windows, `termios` on Unix) so that `xflash tui` feels native.
 - Transmits exit codes and handles `SIGINT`/`SIGTERM` gracefully.
 - If no compatible Python 3 is found, displays an actionable, friendly diagnostic pointing the user to Python installation or the zero-python standalone binary.

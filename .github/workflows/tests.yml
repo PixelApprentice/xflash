@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python-version: ['3.10', '3.11', '3.12', '3.13']
     runs-on: ${{ matrix.os }}
     steps:
@@ -26,7 +26,13 @@ jobs:
         run: |
           xflash --version
           xflash tui --once help --no-color --ascii
+          xflash tui examples/sample_session.json --once rules --width 80 --height 24 --ascii --no-color
           xflash tui examples/sample_session.json --plain --no-color
+      - name: Linux terminal compatibility matrix (TTY, 256-color, C locale)
+        if: runner.os == 'Linux'
+        run: |
+          TERM=linux LC_ALL=C xflash tui examples/sample_session.json --once home --width 80 --height 24
+          TERM=xterm-256color xflash tui examples/sample_session.json --once rules --width 100 --height 30
       - name: CLI JSON and HTML smoke checks
         run: |
           laptop-inspector examples/sample_session.json --format json --output report.json
@@ -38,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

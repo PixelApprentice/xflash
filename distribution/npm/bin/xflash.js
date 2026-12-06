@@ -4,7 +4,7 @@
 /**
  * Pure-stdlib Node.js launcher bridge for @pixelapprentice/xflash.
  *
- * Discovers a Python 3.10+ interpreter on Windows, Linux, or macOS,
+ * Discovers a Python 3.10+ interpreter across Windows and Linux systems,
  * prepends the bundled `python/` payload to PYTHONPATH, and executes
  * `python -m xflash <args>` with inherited stdio so ANSI colors and
  * interactive TUI keystrokes pass through natively.
@@ -52,8 +52,14 @@ function getPythonCandidates() {
       );
     }
   } else {
+    // Support both default `python3` and side-by-side versioned binaries on LTS distros (Debian/Ubuntu/RHEL).
     candidates.push(
       { cmd: "python3", prefixArgs: [] },
+      { cmd: "python3.14", prefixArgs: [] },
+      { cmd: "python3.13", prefixArgs: [] },
+      { cmd: "python3.12", prefixArgs: [] },
+      { cmd: "python3.11", prefixArgs: [] },
+      { cmd: "python3.10", prefixArgs: [] },
       { cmd: "python", prefixArgs: [] }
     );
   }
@@ -96,8 +102,7 @@ function printMissingPythonError() {
     "To fix this, choose either option:",
     "  1. Install Python 3.10+: https://www.python.org/downloads/",
     "     - Windows: winget install Python.Python.3.12 (ensure PATH is enabled)",
-    "     - macOS:   brew install python@3.12",
-    "     - Linux:   sudo apt install python3  (or your distro package manager)",
+    "     - Linux:   sudo apt install python3  (or dnf/pacman/apk for your distro)",
     "  2. Or download the zero-Python standalone binary from:",
     "     https://github.com/PixelApprentice/xflash/releases",
     "",

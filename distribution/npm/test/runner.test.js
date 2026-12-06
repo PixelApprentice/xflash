@@ -56,6 +56,9 @@ test("getPythonCandidates includes expected interpreter probes", () => {
   const candidates = getPythonCandidates();
   assert.ok(Array.isArray(candidates) && candidates.length >= 2);
   assert.ok(candidates.some((c) => c.cmd.includes("python")));
+  if (process.platform !== "win32") {
+    assert.ok(candidates.some((c) => c.cmd === "python3.12"));
+  }
 });
 
 test("node bin/xflash.js --help and --version exit 0", () => {

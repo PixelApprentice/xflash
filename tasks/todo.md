@@ -58,11 +58,11 @@
 ## Phase 2: npm Package Bridge & Cross-Platform Node Runner
 
 ### Task 3: Develop standard-library Node.js launcher (`bin/xflash.js`) with multi-platform Python discovery
-**Description:** Implement the standalone, zero-dependency Node.js executable script (`bin/xflash.js`) that serves as the entry point for `npx @pixelapprentice/xflash` and globally installed `xflash`. It automatically detects Python 3.10+ across Windows (`py -3`, `python3`, `python`, AppData paths) and Unix/macOS (`python3`, `python`), configures `PYTHONPATH` to the bundled `python/` directory, spawns the process with inherited stdio, and handles terminal mode/signals cleanly.
+**Description:** Implement the standalone, zero-dependency Node.js executable script (`bin/xflash.js`) that serves as the entry point for `npx @pixelapprentice/xflash` and globally installed `xflash`. It automatically detects Python 3.10+ across Windows (`py -3`, `python3`, `python`, AppData paths) and Linux (`python3`, `python3.10`–`python3.14`, `python`), configures `PYTHONPATH` to the bundled `python/` directory, spawns the process with inherited stdio, and handles terminal mode/signals cleanly.
 
 **Acceptance criteria:**
 - [x] `bin/xflash.js` is written in pure vanilla Node.js (uses only `child_process`, `fs`, `path`, `os`).
-- [x] Probes and discovers Python 3.10+ across Windows, Linux, and macOS without crashing.
+- [x] Probes and discovers Python 3.10+ across Windows and Linux distributions without crashing (macOS excluded from supported target scope).
 - [x] Forwards all command-line arguments (e.g. `xflash tui`, `xflash scan --format json`) seamlessly.
 - [x] Preserves `stdio: 'inherit'` so that ANSI colors and interactive TUI keystrokes work natively.
 - [x] Emits an actionable, clear error message with download links if Python 3.10+ is absent.

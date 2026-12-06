@@ -51,6 +51,7 @@ As of this starter pack:
 - Parallelized collector execution (`ThreadPoolExecutor`) runs up to 8 threads concurrently. On single-core vintage CPUs, operations will interleave via Python GIL, falling back gracefully without performance penalties.
 
 ## v3.1.0 TUI & Distribution Verification Notes
+- Supported target platforms are **Windows** (Windows Terminal, PowerShell, `cmd.exe` with VT or `--plain` fallback) and **Linux** (truecolor PTYs, SSH/tmux/screen 256-color, `TERM=linux` virtual consoles, and minimal `C` locale shells). **macOS is intentionally excluded** because no native macOS IOKit/`system_profiler` collector is implemented.
 - TUI (`xflash tui`), CLI (`xflash scan`), clean wheel/sdist packaging, npm bridge (`@pixelapprentice/xflash`), Linux PyInstaller single-file binary, and portable USB zip bundling are verified on Linux (`x86_64`).
-- Windows executable packaging (`release-binaries.yml`), Windows npm bridge execution (`tests.yml` `windows-latest`), and macOS CI checks are defined in `.github/workflows/` and rely on GitHub Actions runners (not executed on physical Windows or macOS hardware in this workspace).
+- Windows executable packaging (`release-binaries.yml`) and Windows CI checks (`tests.yml` `windows-latest`) are configured in `.github/workflows/` and rely on GitHub Actions runners (not executed on physical Windows hardware in this workspace).
 - `RealBackend.diff` and `RealBackend.tool` remain unimplemented in the TUI (`NotSupported`); use `:export` or `:serve` when needed, noting the web dashboard remains experimental.

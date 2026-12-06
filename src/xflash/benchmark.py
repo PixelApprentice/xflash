@@ -1,7 +1,7 @@
 """Thermal and cooling pulse benchmark module.
 
 Safely tests CPU thermal dissipation and fan response under a 5-second bounded workload.
-Cross-platform: runs on Linux, Windows, and macOS without root/admin privileges.
+Cross-platform: runs on Linux and Windows without root/admin privileges.
 Enforces non-destructive, read-only integer/float arithmetic calculations.
 """
 from __future__ import annotations

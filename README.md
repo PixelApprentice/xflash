@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PixelApprentice/xflash/actions"><img src="https://img.shields.io/badge/tests-222%20passed-success?style=flat-square" alt="Tests"></a>
+  <a href="https://github.com/PixelApprentice/xflash/actions"><img src="https://img.shields.io/badge/tests-225%20passed-success?style=flat-square" alt="Tests"></a>
   <a href="https://github.com/PixelApprentice/xflash/releases"><img src="https://img.shields.io/badge/version-3.1.0-blue?style=flat-square" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"></a>
   <a href="https://python.org"><img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue?style=flat-square" alt="Python"></a>
@@ -163,13 +163,13 @@ xflash tui
 
 ### 3. Interactive Terminal UI (`xflash tui`)
 ```bash
-# Launch interactive TUI (pixel lens by default on Unicode terminals):
+# Launch interactive TUI (auto-selects Pixel lens on 120x34+ Unicode terminals, Expert lens on compact terminals):
 xflash tui
 
 # Inspect a pre-recorded snapshot JSON file:
 xflash tui examples/sample_session.json
 
-# Legacy consoles / pipes / screen readers:
+# Legacy consoles / virtual TTYs / pipes / screen readers:
 xflash tui --ascii --no-color
 xflash tui --plain
 xflash tui --once rules
@@ -177,17 +177,21 @@ xflash tui --once rules
 # Zero-trace USB portable mode:
 xflash tui --portable
 ```
-Inside `xflash tui`, press `1`–`6` to open hardware bays, `r` for rules, `v` to toggle pixel/expert lens, `/` to filter, `:` for commands (`:scan`, `:specs`, `:coverage`, `:open`, `:export`, `:save`), and `?` for help.
+Inside `xflash tui`:
+- **`1`–`6`** open hardware bays (`BAT`, `SSD`, `MEM`, `CPU`, `FAN`, `DSP`); **`7`**, **`8`**, **`9`** open Listing Specs, System/OS, and Coverage Matrix.
+- **`Tab` / `Shift+Tab`** (or **`←` / `→`** on detail pages) cycle through every view; **`0`** / **`Esc`** / **`Backspace`** returns home.
+- **`r`** opens Findings & Rules (**`/`** searches, **`!`** toggles fail/warn issues only, **`a`** shows all, **`Enter`** jumps to the related hardware bay).
+- **`↑`/`↓`**, **`j`/`k`**, **`PgUp`/`PgDn`**, **`Home`/`End`** scroll long hardware pages and finding evidence; **`v`** switches Pixel/Expert lens; **`:`** opens the command palette; **`?`** shows help.
 
 ### 4. Standalone Zero-Python Binaries & Portable USB Kit
-No Python or Node.js on the target shop laptop? Download pre-built artifacts from [**GitHub Releases**](https://github.com/PixelApprentice/xflash/releases) (verified via `SHA256SUMS.txt`):
+No Python or Node.js on the target shop laptop? Download pre-built **Windows & Linux** artifacts from [**GitHub Releases**](https://github.com/PixelApprentice/xflash/releases) (verified via `SHA256SUMS.txt`):
 - **Linux:** `xflash-linux-x86_64` (`chmod +x xflash-linux-x86_64 && ./xflash-linux-x86_64 tui`)
 - **Windows:** `xflash-windows-x86_64.exe` (`xflash-windows-x86_64.exe tui`)
 - **Portable USB Kit:** `xflash-usb-portable.zip` (unzip to any USB stick; run `start-xflash.bat tui` on Windows or `./run-portable.sh tui` on Linux)
 
 Or prepare a USB drive with embedded Windows Python (~10 MB) from source:
 ```bash
-# On Linux/macOS:
+# On Linux:
 ./prepare-usb.sh
 
 # On Windows:
@@ -241,7 +245,7 @@ Xflash maintains a strict test suite covering edge cases, invalid telemetry, and
 pip install -e ".[test]"
 playwright install chromium
 
-# Run all 213 Python unit, CLI, TUI, and E2E browser tests:
+# Run all 216 Python unit, CLI, TUI, and E2E browser tests:
 .venv/bin/python -m unittest discover -s tests -v
 
 # Run all 9 Node.js npm bridge tests:
