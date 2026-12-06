@@ -213,6 +213,29 @@ class AppIntegrationTests(unittest.TestCase):
         app.mode, app.buf = "cmd", "di"
         self.assertIn("not available here", "\n".join(app.render()))
 
+    def test_page_commands_specs_system_coverage(self):
+        with patched():
+            app = self.app()
+            app.set_session(real.to_session(*fixture()))
+            for cmd, pid in (("specs", "specs"), ("system", "system"), ("coverage", "coverage")):
+                app.run_command(cmd)
+                self.assertEqual((app.screen, app.page_id), ("page", pid))
+
+    def test_history_and_load_by_session_id(self):
+        from xflash.db import Database
+        snap, rep = fixture()
+        with tempfile.TemporaryDirectory() as d:
+            db_path = os.path.join(d, "inspections.sqlite3")
+            Database(db_path).save_session(snap, rep, operator_notes="test")
+            with mock.patch("xflash.db.get_default_db_path", return_value=real.Path(db_path)):
+                b = RealBackend()
+                hist = b.history()
+                self.assertEqual(len(hist), 1)
+                self.assertEqual(hist[0].id, "XPS13-2026-11-15")
+                self.assertEqual((hist[0].fail, hist[0].warn), (1, 1))
+                sess = b.load("XPS13-2026-11-15")
+                self.assertEqual(sess.id, "XPS13-2026-11-15")
+
 
 class ServeTests(unittest.TestCase):
     def test_serve_starts_once_and_reports_url(self):

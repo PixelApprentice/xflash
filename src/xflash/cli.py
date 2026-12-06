@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .analysis import analyze_snapshot
 from .cli_ui import format_terminal_report
 from .report import to_html, to_json
@@ -19,6 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="xflash",
         description="Xflash: Check before you pay. Offline-first laptop hardware diagnostics, discrepancy detection, and buyer assurance.",
     )
+    parser.add_argument("--version", "-V", action="version", version=f"xflash {__version__}")
     subparsers = parser.add_subparsers(dest="subcommand", help="Sub-commands")
 
     # 1. Scan / Inspect Command (Live Terminal Diagnostics)
@@ -64,6 +66,8 @@ def build_parser() -> argparse.ArgumentParser:
     tui_parser.add_argument("--height", type=int, help="Force terminal height in rows")
     tui_parser.add_argument("--no-color", action="store_true", help="Disable ANSI colour")
     tui_parser.add_argument("--ascii", action="store_true", help="ASCII-only glyphs for legacy consoles")
+    tui_parser.add_argument("--lens", choices=("auto", "expert", "pixel"), default="auto", help="UI lens preference")
+    tui_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
 
     # Global flags
     parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")

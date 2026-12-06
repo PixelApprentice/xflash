@@ -38,9 +38,11 @@ def home(app, w, h):
                         + th.paint("w", f"{r.warn}w"))
     if not app.history:
         sessions.append(th.paint("t3", "none yet"))
-    sessions += ["", th.paint("t3", "Press d to diff two sessions.")]
+    sessions += ["", th.paint("t3", "Press d to diff two sessions." if app.command_available("diff")
+                              else "Press s to scan or :open <file>.")]
     cmds = [th.paint("t", "Commands"), ""]
-    for name, desc in (("scan", "inspect now"), ("open", "load a session"), ("diff", "compare sessions"),
+    for name, desc in (("scan", "inspect now"), ("open", "load a session"), ("specs", "listing check"),
+                       ("coverage", "test coverage"), ("diff", "compare sessions"),
                        ("export", "json or html"), ("serve", "local dashboard"), ("screen", "display checks")):
         ok = app.command_available(name)
         cmds.append(th.chip("w" if ok else "t3", f" :{pad(name, 8)}") + th.paint("t3", " " + desc))

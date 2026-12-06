@@ -18,9 +18,22 @@ from .term import Terminal
 from .theme import Theme
 
 
-def default_backend() -> Backend:
+def _is_portable() -> bool:
     try:
-        return importlib.import_module(f"{__package__}.real").RealBackend()
+        from ..db import is_portable_mode
+        return is_portable_mode()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def default_backend(portable: Optional[bool] = None) -> Backend:
+    try:
+        mod = importlib.import_module(f"{__package__}.real")
+        use_portable = _is_portable() if portable is None else portable
+        try:
+            return mod.RealBackend(portable=use_portable)
+        except TypeError:
+            return mod.RealBackend()
     except ModuleNotFoundError as e:
         if e.name != f"{__package__}.real":
             raise                      # real.py exists but one of ITS imports is broken: say so
@@ -39,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-color", action="store_true")
     p.add_argument("--ascii", action="store_true", help="ASCII-only glyphs for legacy consoles")
     p.add_argument("--lens", choices=["auto", "expert", "pixel"], default="auto", help="UI lens preference")
+    p.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
     return p
 
 
@@ -81,7 +95,7 @@ def main(argv: Optional[list] = None, backend: Optional[Backend] = None, stdout=
             out.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
-    backend = backend or default_backend()
+    backend = backend or default_backend(portable=True if args.portable else None)
     theme = Theme.detect(out, no_color=args.no_color, ascii_only=args.ascii)
     session_ref = getattr(args, "session", None) or getattr(args, "snapshot", None)
 

@@ -164,6 +164,20 @@ class CLITests(unittest.TestCase):
         bat_bay_real = next(b for b in real_sess.bays if b.name == "BAT")
         self.assertEqual(bat_bay_real.value, "83.5 %")
 
+    def test_cli_version_flag(self):
+        f = io.StringIO()
+        with patch("sys.stdout", f), self.assertRaises(SystemExit) as ctx:
+            main(["--version"])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn("xflash", f.getvalue())
+
+    def test_cli_tui_portable_once_home(self):
+        f = io.StringIO()
+        with patch("sys.stdout", f):
+            rc = main(["tui", "--portable", "--once", "home", "--no-color", "--ascii"])
+        self.assertEqual(rc, 0)
+        self.assertIn("portable (zero-trace)", f.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

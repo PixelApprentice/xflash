@@ -74,7 +74,7 @@ def p_home(app, w, h):
         sess = "  ".join(th.chip("t3", f" {x.date} ") + _dim(th, f" {x.id} ") + th.paint("c", f"{x.fail}f")
                          + th.paint("w", f"{x.warn}w") for x in app.history) or _dim(th, "none yet")
         cmds = "  ".join(th.paint("w" if app.command_available(n) else "t3", ":" + n)
-                         for n in ("scan", "open", "diff", "export", "serve", "screen"))
+                         for n in ("scan", "open", "specs", "coverage", "export", "save", "serve"))
         out += panel(th, [th.paint("t2", "SESSIONS ", bold=True) + sess, th.paint("t2", "COMMANDS ", bold=True) + cmds], w)
     return out
 

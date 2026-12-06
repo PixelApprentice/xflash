@@ -303,12 +303,12 @@ def to_session(snapshot: Any, report: Any) -> Session:
         errs = _n(d0.get("media_errors"))
         poh = _n(d0.get("power_on_hours"))
         spare = _n(d0.get("available_spare"))
-        crit = _n(d0.get("nvme_critical_warning")) or 0
+        crit = _n(d0.get("nvme_critical_warning"))
         temp_c = d0.get("temperature_c")
 
         left = []
         if used is not None:
-            left.append(Hero("STORAGE", f"{100 - used}%", "chip", "p" if used < 80 else "w", "endurance remaining"))
+            left.append(Hero("STORAGE", f"{100 - used:g}%", "chip", "p" if used < 80 else "w", "endurance remaining"))
             wear = [("used", used / 100, f"{used:g} %", "p" if used < 80 else "w", 0.80)]
             if spare is not None:
                 wear.append(("spare", spare / 100, f"{spare:g} %", "p" if spare > 20 else "w"))
@@ -316,14 +316,18 @@ def to_session(snapshot: Any, report: Any) -> Session:
         else:
             left.append(Hero("STORAGE", cap_gb, "chip", "p", f"{proto} primary drive"))
 
+        integrity_msg = (
+            "0 media/data integrity errors detected" if errs == 0 else
+            f"{errs:g} media errors detected!" if errs is not None else
+            "Media error telemetry unavailable"
+        )
+        integrity_role = "p" if errs == 0 else ("c" if errs is not None else "t3")
         left.append(Card("BUYER VERDICT", [
             ("Drive Condition",
              f"{'Excellent' if (used or 0) < 20 and not errs else 'Normal' if (used or 0) < 80 and not errs else 'Degraded'} "
-             f"({100 - (used or 0):g}% life remaining)",
+             f"({100 - (used or 0):g}% life remaining)" if used is not None else f"{proto} drive detected",
              "p" if (used or 0) < 80 and not errs else "w"),
-            ("Data Integrity",
-             "0 media/data integrity errors detected" if not errs else f"{errs:g} media errors detected!",
-             "p" if not errs else "c"),
+            ("Data Integrity", integrity_msg, integrity_role),
             ("Buyer Action",
              "Storage drive is healthy; no replacement needed." if (used or 0) < 80 and not errs else
              "Drive has high wear or media errors; inspect or negotiate replacement.",
@@ -339,13 +343,13 @@ def to_session(snapshot: Any, report: Any) -> Session:
                 ("Temperature", f"{temp_c} °C (Normal)" if temp_c else "—"),
                 ("Power-On Time", f"{poh:,.0f} hours (~{int(poh // 24):,} days)" if poh else "—"),
                 ("Power Cycles", f"{d0.get('power_cycles'):,}" if d0.get('power_cycles') is not None else "—"),
-                ("Self-Test", str(d0.get("self_test_status") or "clean")),
+                ("Self-Test", str(d0.get("self_test_status") or "—")),
             ]),
             KV("SMART / NVMe Health", [
                 ("Percentage Used", f"{used:g}%" if used is not None else "—"),
                 ("Available Spare", f"{spare:g}%" if spare is not None else "—"),
-                ("Media Errors", f"{errs:g}" if errs is not None else "0"),
-                ("Critical Warnings", f"{crit:g} (Clean)" if crit == 0 else f"{crit} WARNING"),
+                ("Media Errors", f"{errs:g}" if errs is not None else "—"),
+                ("Critical Warnings", "0 (Clean)" if crit == 0 else (f"{crit:g} WARNING" if crit is not None else "—")),
             ]),
         ]
         pages["storage"] = Page("storage", "Storage", "STORAGE", f"{len(disks)} drive{'s' if len(disks) != 1 else ''}",
@@ -357,19 +361,23 @@ def to_session(snapshot: Any, report: Any) -> Session:
     # MEM ---------------------------------------------------------------
     gib = _n(mem.get("total_gib")) or ((_n(mem.get("total_bytes")) or 0) / 1024 ** 3) or None
     if gib:
-        speed = next((_fmt(v) for k, v in _scalars(mem) if "speed" in k.lower() or k.lower() == "type"), "")
+        speed_mts = _n(mem.get("speed_mts"))
+        speed = f"{speed_mts:,.0f} MT/s" if speed_mts else next(
+            (_fmt(v) for k, v in _scalars(mem) if "speed" in k.lower() or k.lower() == "type"), ""
+        )
         bays.append(Bay("MEM", f"{gib:.1f} GiB", st("MEM", True), gauge=1.0, big=f"{gib:g} GiB", sub=speed,
                         value_role="p", plain=f"{gib:.1f} GiB", target="memory"))
-        avail_bytes = _n(mem.get("available_bytes")) or 0
+        avail_bytes = _n(mem.get("available_bytes"))
         total_bytes = _n(mem.get("total_bytes")) or (gib * 1024 ** 3)
-        avail_gib = avail_bytes / 1024 ** 3 if avail_bytes else 0
-        used_gib = max(0.0, gib - avail_gib) if avail_gib else 0
+        avail_gib = avail_bytes / 1024 ** 3 if avail_bytes is not None and avail_bytes > 0 else None
+        used_gib = max(0.0, gib - avail_gib) if avail_gib is not None else None
+        ram_bars = [("total", 1.0, f"{gib:.1f} GiB", "p")]
+        if used_gib is not None:
+            ram_bars.append(("in use", used_gib / gib if gib else 0, f"{used_gib:.1f} GiB", "t2"))
         left = [
-            Hero("MEMORY", f"{gib:.1f} GiB", "chip", "p", f"{used_gib:.1f} GiB in use" if used_gib else "installed"),
-            Bars("RAM CAPACITY", [
-                ("total", 1.0, f"{gib:.1f} GiB", "p"),
-                ("in use", used_gib / gib if gib else 0, f"{used_gib:.1f} GiB", "t2"),
-            ], footer="available memory ready for workloads"),
+            Hero("MEMORY", f"{gib:.1f} GiB", "chip", "p", f"{used_gib:.1f} GiB in use" if used_gib is not None else "installed"),
+            Bars("RAM CAPACITY", ram_bars,
+                 footer="available memory ready for workloads" if avail_gib is not None else "available memory telemetry unavailable"),
             Card("BUYER VERDICT", [
                 ("Installed RAM", f"{total_bytes / 1e9:.0f} GB ({gib:.1f} GiB accessible)", "p"),
                 ("Capability", "Comfortable headroom for multitasking & productivity" if gib >= 15 else
@@ -380,8 +388,8 @@ def to_session(snapshot: Any, report: Any) -> Session:
         right = [
             KV("Memory Telemetry", [
                 ("Total Usable", f"{gib:.1f} GiB ({total_bytes:,.0f} bytes)"),
-                ("Available Now", f"{avail_gib:.1f} GiB ({avail_bytes:,.0f} bytes)" if avail_bytes else "—"),
-                ("In Use", f"{used_gib:.1f} GiB ({(used_gib/gib*100):.0f}%)" if gib and used_gib else "—"),
+                ("Available Now", f"{avail_gib:.1f} GiB ({avail_bytes:,.0f} bytes)" if avail_gib is not None else "—"),
+                ("In Use", f"{used_gib:.1f} GiB ({(used_gib/gib*100):.0f}%)" if gib and used_gib is not None else "—"),
                 ("Architecture", f"{system.get('architecture', 'x86_64')} Unified Architecture"),
                 ("Telemetry Source", str(mem.get("source") or "/proc/meminfo")),
             ]),
@@ -410,9 +418,16 @@ def to_session(snapshot: Any, report: Any) -> Session:
             left.append(Bars("CORE TEMPERATURE", [
                 ("temp", temp / 100, f"{temp:.0f} °C", "p" if temp < 75 else "w", 0.85),
             ], footer="white block marks 85 °C throttle limit"))
+        therm_msg, therm_role = (
+            (f"{temp:.0f} °C (Nominal operating temperature)", "p") if temp is not None and temp < 75 else
+            (f"{temp:.0f} °C (Elevated; verify fan exhaust and paste)", "w") if temp is not None else
+            ("Temperature sensor unavailable (inconclusive)", "t3")
+        )
         left.append(Card("BUYER VERDICT", [
-            ("Core Topology", f"{cores or '?'} Physical Cores / {threads or '?'} Logical Threads", "t"),
-            ("Thermal Status", f"{temp:.0f} °C (Nominal operating temperature)" if temp and temp < 75 else "Within normal thermal envelope", "p"),
+            ("Core Topology",
+             f"{int(cores) if cores is not None else '?'} Physical Cores / {int(threads) if threads is not None else '?'} Logical Threads",
+             "t"),
+            ("Thermal Status", therm_msg, therm_role),
             ("Processor Match", "Observed hardware identity verified via CPUID", "p"),
         ]))
         right = [
@@ -471,11 +486,12 @@ def to_session(snapshot: Any, report: Any) -> Session:
     if display:
         bays.append(Bay("DSP", str(res or "—"), st("DSP", True), gauge=1.0, sub=sub, value_role="t",
                         plain=f"{res or '?'} · {tech}", target="display"))
+        depth = edid.get("color_depth")
         left = [
             Hero("DISPLAY", str(res or "—"), "monitor", "p" if is_oled else "t", sub),
             Card("BUYER VERDICT", [
                 ("Panel Grade", f"Premium {tech} ({'Self-Emitting OLED' if is_oled else 'Backlit LCD'})", "p" if is_oled else "t"),
-                ("Color Quality", f"{edid.get('color_depth', '8-bit')} depth · Deep contrast", "p" if is_oled else "t"),
+                ("Color Quality", f"{depth} depth · Deep contrast" if depth else "Color depth unrecorded", "p" if is_oled else ("t" if depth else "t3")),
                 ("Buyer Inspection", "Check full-screen white/black images for dead pixels, burn-in, or lines.", "w"),
             ]),
         ]
@@ -484,7 +500,7 @@ def to_session(snapshot: Any, report: Any) -> Session:
                 ("Resolution", str(res or "—")),
                 ("Panel Type", str(tech)),
                 ("Diagonal Size", f'{diag:.1f}"' if diag else "—"),
-                ("Color Depth", str(edid.get("color_depth") or "8-bit")),
+                ("Color Depth", str(depth or "—")),
                 ("Manufacturer", str(edid.get("manufacturer") or "—")),
                 ("Model Code", str(edid.get("model_name") or "—")),
                 ("Interface Node", str(display.get("interface") or "eDP")),

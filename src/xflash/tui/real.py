@@ -22,7 +22,7 @@ from typing import Callable, Optional
 
 from .adapter import to_session
 from .backend import Backend, CheckUpdate, NotSupported, ScanFinished, ScanOptions, ScanStarted
-from .model import Session, Status
+from .model import Session, SessionRef, Status
 
 # ───────────────────────── thin wrappers around the project's functions (patched in tests)
 
@@ -81,9 +81,30 @@ class RealBackend(Backend):
 
     # -- static facts for the home screen (cheap, no hardware probing) -----------------------
     def machine(self) -> dict:
+        from .. import __version__
         return {"System": f"{platform.system()} {platform.release()}", "Machine": platform.machine(),
+                "Version": __version__,
                 "Mode": "portable (zero-trace)" if self.portable else "installed",
                 "Network": "none used (offline)"}
+
+    def history(self) -> list:
+        try:
+            from ..db import Database, get_default_db_path
+            path = get_default_db_path(portable=self.portable)
+            if not path.is_file():
+                return []
+            db = Database(path)
+            refs = []
+            for row in db.list_sessions(limit=6):
+                sess = db.get_session(row["id"]) or {}
+                findings = sess.get("findings") or []
+                fail = sum(1 for f in findings if str(f.get("severity", "")).lower() in ("critical", "high", "high_risk", "error"))
+                warn = sum(1 for f in findings if str(f.get("severity", "")).lower() in ("warning", "warn", "medium"))
+                date = str(row.get("created_at") or "")[:10]
+                refs.append(SessionRef(row["id"], date, fail, warn))
+            return refs
+        except Exception:  # noqa: BLE001 - history is optional on startup
+            return []
 
     # -- live scan, on a worker thread -------------------------------------------------------
     def scan(self, opts: ScanOptions, emit: Callable, cancel: threading.Event) -> None:
@@ -117,6 +138,17 @@ class RealBackend(Backend):
     # -- :open / --session -----------------------------------------------------------------
     def load(self, ref: str) -> Session:
         path = Path(ref)
+        if not path.is_file():
+            try:
+                from ..db import Database, get_default_db_path
+                db_path = get_default_db_path(portable=self.portable)
+                if db_path.is_file():
+                    stored = Database(db_path).get_session(ref)
+                    if stored and isinstance(stored.get("snapshot"), dict):
+                        rep = stored.get("report")
+                        return to_session(stored["snapshot"], rep if isinstance(rep, dict) else _analyze(stored["snapshot"]))
+            except Exception:  # noqa: BLE001
+                pass
         try:
             snapshot = json.loads(path.read_text(encoding="utf-8"))
         except OSError as e:

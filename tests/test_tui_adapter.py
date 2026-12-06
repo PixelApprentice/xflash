@@ -163,6 +163,26 @@ class ReconciliationTests(unittest.TestCase):
         snap["claims"] = {}
         self.assertIn(":scan --claim-ram", to_session(snap, rep).pages["specs"].note)
 
+    def test_missing_telemetry_never_defaults_to_zero_or_healthy(self):
+        snap, rep = fixture()
+        snap["storage"]["devices"][0].pop("media_errors", None)
+        snap["storage"]["devices"][0].pop("nvme_critical_warning", None)
+        snap["memory"].pop("available_bytes", None)
+        snap["thermal"] = {}
+        s = to_session(snap, rep)
+
+        storage_kv = dict(s.pages["storage"].columns[1][1].rows)
+        self.assertEqual(storage_kv["Media Errors"], "—")
+        self.assertEqual(storage_kv["Critical Warnings"], "—")
+
+        mem_bars = next(b for b in s.pages["memory"].columns[0] if b.kind == "bars")
+        self.assertEqual([r[0] for r in mem_bars.rows], ["total"])
+
+        cpu_card = dict((k, (v, r)) for k, v, r in next(b for b in s.pages["cpu"].columns[0] if b.kind == "card").items)
+        self.assertEqual(cpu_card["Core Topology"][0], "4 Physical Cores / 8 Logical Threads")
+        self.assertIn("unavailable", cpu_card["Thermal Status"][0].lower())
+        self.assertEqual(cpu_card["Thermal Status"][1], "t3")
+
 
 class DriftAgainstCliUiTests(unittest.TestCase):
     """If cli_ui.py wording changes, these fail and tell you to update adapter.py."""

@@ -192,6 +192,7 @@ class App:
             sc.pulse.append(ev.value)
         elif isinstance(ev, ScanFinished):
             sc.running = False
+            self.history = self._safe(self.backend.history, self.history)
             self.set_session(ev.session)
             self.msg = "scan complete · session kept"
         elif isinstance(ev, ScanFailed):
@@ -532,6 +533,15 @@ def _default_commands(app: App) -> None:
 
     def c_save(a, args):
         a.msg = f"saved {a.backend.save(need_session(a))}"
+        a.history = a._safe(a.backend.history, a.history)
+
+    def c_page(pid: str):
+        def _go(a, args):
+            s = need_session(a)
+            if pid not in s.pages:
+                raise NotSupported(f"no {pid} page in this session")
+            a.goto("page", pid)
+        return _go
 
     def c_serve(a, args):
         a.msg = f"dashboard at {a.backend.serve()}"
@@ -559,6 +569,9 @@ def _default_commands(app: App) -> None:
         Command("scan", "compare with the seller listing", lambda a, x: a.start_scan(ScanOptions(_claims(x))),
                 "scan --claim-ram <GiB> --claim-storage <GB>", needs="scan"),
         Command("rules", "open the rules list", lambda a, x: a.goto("rules")),
+        Command("specs", "observed vs claimed specs", c_page("specs")),
+        Command("system", "OS, boot and system facts", c_page("system")),
+        Command("coverage", "test evaluation coverage", c_page("coverage")),
         Command("bay", "open a bay by number", c_bay, "bay <n>"),
         Command("open", "load a saved session", c_open, "open <session>", needs="load"),
         Command("diff", "compare two sessions", c_diff, "diff [a] [b]", needs="diff"),

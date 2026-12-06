@@ -663,13 +663,25 @@ class WindowsTerminalTests(unittest.TestCase):
 
     def test_windows_theme_wt_session_and_utf8(self):
         from xflash.tui.theme import Theme
+
+        class _FakeStream:
+            def __init__(self, tty=True, encoding="utf-8"):
+                self._tty = tty
+                self.encoding = encoding
+
+            def isatty(self):
+                return self._tty
+
         env = {"WT_SESSION": "12345-abc", "TERM": "xterm-256color"}
-        th = Theme.detect(no_color=False, ascii_only=False, env=env)
+        th = Theme.detect(stream=_FakeStream(tty=True), no_color=False, ascii_only=False, env=env)
         self.assertEqual(th.color, "truecolor")
         self.assertTrue(th.unicode)
 
-        th_ascii = Theme.detect(no_color=False, ascii_only=True, env=env)
+        th_ascii = Theme.detect(stream=_FakeStream(tty=True), no_color=False, ascii_only=True, env=env)
         self.assertFalse(th_ascii.unicode)
+
+        th_pipe = Theme.detect(stream=_FakeStream(tty=False), no_color=False, ascii_only=False, env=env)
+        self.assertEqual(th_pipe.color, "none")
 
 
 if __name__ == "__main__":

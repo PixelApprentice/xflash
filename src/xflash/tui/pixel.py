@@ -276,7 +276,8 @@ def p_bars(th: Theme, b: Bars, w: int, tick: int = 0) -> list:
     tw = max((len(str(r[2])) for r in b.rows), default=0)
     n = clamp((w - lw - tw - 3 + 1) // 3, 5, 12)
     for row in b.rows:
-        label, frac, text, role = row[:4]
+        label, frac, text = row[:3]
+        role = row[3] if len(row) > 3 else "p"
         thr = row[4] if len(row) > 4 else None
         on = str(label) == b.active
         name = th.paint("w", pad(str(label), lw), bold=True) if on else pad(str(label), lw)
