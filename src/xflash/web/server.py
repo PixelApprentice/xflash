@@ -2,20 +2,17 @@
 from __future__ import annotations
 
 import json
-import mimetypes
-import os
-import sys
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from ..analysis import analyze_snapshot
 from ..benchmark import run_cpu_pulse
-from ..collectors import get_collector, LinuxCollector
-from ..db import Database, DEFAULT_DB_PATH, get_default_db_path, get_reports_dir, is_portable_mode
+from ..collectors import get_collector
+from ..db import Database, get_default_db_path, get_reports_dir, is_portable_mode
 from ..listing_parser import parse_listing_claims, suggest_bargaining_discount
 from ..report import to_html, to_json
 
