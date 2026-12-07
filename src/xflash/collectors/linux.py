@@ -314,7 +314,6 @@ class LinuxCollector:
 
                     # If temperature is still missing for NVMe, probe sysfs hwmon
                     if protocol == "nvme" and "temperature_c" not in dev_entry:
-                        hwmon_pattern = self.sysfs / "class" / "nvme" / name / "hwmon*" / "temp1_input"
                         # Handle symlink resolution in /sys/block/nvme0n1/device/hwmon*
                         dev_hwmon = entry / "device"
                         for hwmon_dir in dev_hwmon.glob("hwmon*"):
@@ -515,6 +514,9 @@ class LinuxCollector:
                     if voltage_now and current_max:
                         # (uV * uA) / 10^12 = W
                         wattage = round((voltage_now * current_max) / 1_000_000_000_000.0, 1)
+                    elif power_now:
+                        # uW / 10^6 = W
+                        wattage = round(power_now / 1_000_000.0, 1)
 
                     return {
                         "name": entry.name,

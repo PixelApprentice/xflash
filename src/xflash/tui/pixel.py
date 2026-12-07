@@ -11,7 +11,7 @@ from itertools import zip_longest
 
 from .model import Bars, Card, Chart, Hero, KV, Stats, Status
 from .theme import Theme
-from .widgets import (PIXEL_RENDERERS, clamp, clip, glyph, header, pad, padl, resample, stext, vlen)
+from .widgets import (PIXEL_RENDERERS, clamp, clip, header, pad, padl, resample, stext, vlen)
 
 SPRITES = {
     "laptop": [

@@ -12,7 +12,7 @@ import sys
 from typing import Optional
 
 from .app import App, ScanState
-from .backend import Backend, ScanOptions, run_scan_blocking
+from .backend import Backend, run_scan_blocking
 from .demo import DemoBackend
 from .plain import render_plain
 from .term import Terminal

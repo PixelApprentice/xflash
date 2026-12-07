@@ -7,7 +7,6 @@ Non-destructive, local-only, read-only.
 from __future__ import annotations
 
 import json
-import os
 import platform
 from typing import Any, Callable
 

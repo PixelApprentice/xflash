@@ -10,10 +10,9 @@ from __future__ import annotations
 
 from typing import Callable
 
-from .model import KV, Chart, Status  # noqa: F401
+from .model import KV, Status
 from .widgets import (bar, clamp, clip, cols, glyph, layout_page, pad, padl, render_block, render_blocks,
-                      resample, sec, stext)
-from .widgets import r_chart  # noqa: F401  (re-exported for custom screens)
+                      sec, stext)
 
 SCREENS: dict = {}
 PIXEL_SCREENS: dict = {}

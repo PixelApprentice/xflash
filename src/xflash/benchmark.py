@@ -6,7 +6,6 @@ Enforces non-destructive, read-only integer/float arithmetic calculations.
 """
 from __future__ import annotations
 
-import math
 import os
 import subprocess
 import sys
@@ -135,7 +134,6 @@ def run_cpu_pulse(
     if samples:
         init_t = samples[0]
         peak_t = max(samples)
-        min_t = min(samples)
         temp_rise = max(0.0, round(peak_t - init_t, 1))
         ramp_rate = round(temp_rise / elapsed, 2)
         sensor_available = True

@@ -9,7 +9,7 @@ from .model import KV, Status
 from .pixel import (BAY_SPRITES, accent_role, bigtext, fan_deg, fit_big, panel, pixel_chart, segments,
                     side_by_side, sprite_lines)
 from .screens import screen
-from .widgets import clamp, clip, cols, glyph, pad, padl, render_blocks, stext, vlen
+from .widgets import clamp, cols, glyph, pad, padl, render_blocks, stext, vlen
 
 PIXEL_MIN = (120, 34)
 BANNER_ROWS = 6

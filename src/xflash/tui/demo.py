@@ -8,10 +8,9 @@ from __future__ import annotations
 import math
 import random
 import threading
-from typing import Callable, Optional
+from typing import Callable
 
-from .backend import (Backend, CheckUpdate, PulseSample, ScanFailed, ScanFinished, ScanOptions,
-                      ScanStarted)
+from .backend import (Backend, CheckUpdate, PulseSample, ScanFinished, ScanOptions, ScanStarted)
 from .model import (Bars, Bay, Chart, Finding, Grid, Hist, Keycaps, KV, Lines, Page, Session,
                     SessionRef, Status)
 

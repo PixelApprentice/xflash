@@ -72,6 +72,11 @@ class DistributionTests(unittest.TestCase):
             except ImportError:
                 pass
 
+    def test_zero_dependency_hygiene_audit(self):
+        from check_hygiene import run_hygiene_checks
+
+        self.assertEqual(run_hygiene_checks(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@ spec reconciliation tables, and offline verification status.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from typing import Any
 
@@ -111,7 +112,6 @@ def format_terminal_report(snapshot: dict[str, Any], report: dict[str, Any], use
     claim_model = claims.get("model") or "(None entered)"
     lines.append(f"  {c(Ansi.CYAN, 'Model:'):<18} {obs_model}")
     if claims.get("model"):
-        import re
         norm_obs = re.sub(r"[^a-zA-Z0-9]+", " ", obs_model.lower()).split()
         norm_claim = re.sub(r"[^a-zA-Z0-9]+", " ", str(claims["model"]).lower()).split()
         is_match = all(token in norm_obs for token in norm_claim) if norm_claim else False

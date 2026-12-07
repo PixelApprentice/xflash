@@ -13,7 +13,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from .model import Bay, Page, Session, SessionRef, Status
+from .model import Bay, Page, Session, Status
 
 
 class NotSupported(Exception):
