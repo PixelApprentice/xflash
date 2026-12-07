@@ -1,37 +1,58 @@
 # Xflash — Check Before You Pay
 
 <p align="center">
-  <strong>The offline-first hardware diagnostics, discrepancy detector, and used-laptop buyer assurance platform.</strong>
+  <strong>Offline-first hardware diagnostics, listing discrepancy detector, and used-laptop buyer assurance suite.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/PixelApprentice/xflash/actions"><img src="https://img.shields.io/badge/tests-227%20passed-success?style=flat-square" alt="Tests"></a>
-  <a href="https://github.com/PixelApprentice/xflash/releases"><img src="https://img.shields.io/badge/version-3.1.0-blue?style=flat-square" alt="Version"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License: MIT"></a>
   <a href="https://python.org"><img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue?style=flat-square" alt="Python"></a>
-  <a href="#-zero-trust-offline-architecture"><img src="https://img.shields.io/badge/telemetry-0%25%20(100%25%20offline)-orange?style=flat-square" alt="Offline"></a>
-  <a href="#-automated-testing--qa"><img src="https://img.shields.io/badge/playwright-E2E%20verified-purple?style=flat-square" alt="Playwright"></a>
+  <a href="#-supported-operating-systems-windows-10--11--major-linux-distros"><img src="https://img.shields.io/badge/platforms-Windows%2010%2F11%20%7C%20Linux-2b7a78?style=flat-square" alt="Platforms"></a>
+  <a href="#-zero-trust-offline-security--privacy"><img src="https://img.shields.io/badge/network-0%25%20(100%25%20offline)-orange?style=flat-square" alt="100% Offline"></a>
 </p>
 
 ---
 
 ## 💡 Why Xflash?
 
-Buying a used, refurbished, or marketplace laptop carries real financial risk. Sellers routinely quote original advertised specifications while concealing heavily degraded batteries, worn NVMe SSDs with media errors, unadvertised RAM downgrades, failing thermal dissipation, or intermittent keyboard and trackpad switches.
+Buying a used, refurbished, or marketplace laptop carries real financial risk. Sellers routinely quote original factory listings while hiding worn batteries, high NVMe wear or media errors, unadvertised RAM/SSD downgrades, failing cooling, dead pixels, or wiped OS installs masking aged drives.
 
-Most existing diagnostic tools suffer from four critical flaws:
-1. **Cloud Dependency:** Require internet connectivity, upload hardware serial numbers to remote servers, or download third-party web plugins on a laptop you don't yet own.
-2. **Deceptive Single Scores:** Aggregate complex hardware states into an arbitrary "95% Health" badge that hides failing storage sectors or counterfeit parts.
-3. **Walls of Numbers:** Traditional tools (HWiNFO, CPU-Z, AIDA64) present dense tables of raw numbers with zero actionable context for a buyer standing across a table from a seller.
-4. **Destructive or Invasive Testing:** Run unapproved write benchmarks, partition modifications, or aggressive stress tests that can destabilize or damage hardware during an inspection.
+Existing hardware utilities rarely solve this cleanly:
+1. **Cloud & Tracking Traps:** Many diagnostic suites phone home, require internet, or upload hardware identifiers from a machine you have not bought yet.
+2. **Misleading Single "Health Scores":** One composite percentage hides critical media errors, thermal throttling, or capacity mismatches.
+3. **Walls of Raw Telemetry:** Tools like HWiNFO or raw `smartctl` output give buyers dozens of registers without telling them *what failed*, *why it matters*, or *what to do next*.
+4. **Unsafe Tests:** Destructive disk benchmarks or stress tests should never run automatically on a seller's laptop.
 
-**Xflash** is built from the ground up as the **honest second opinion for any used laptop**. It runs **100% offline** on **Windows and Linux**, operates from a **zero-trace USB stick**, executes strictly **read-only non-destructive tests**, and presents evidence-backed findings in a **dependency-free Terminal UI (`xflash tui`)** and CLI.
+**Xflash** is a strictly **read-only, zero-telemetry, offline-first diagnostic platform** for **Windows 10/11** and **Linux**. It runs cleanly from a **Terminal UI (`xflash tui`)**, a **local Desktop/Web Dashboard (`xflash serve`)**, an **interactive Portable USB drive**, or a **one-click USB Auto-Scan launcher** — giving buyers clear plain-English direction and giving technicians full raw telemetry.
 
 ---
 
-## 📸 Terminal UI Screenshots (`xflash tui`)
+## 📸 Screenshots
 
-> Rendered directly from synthetic inspection snapshots (`tests/tui_fixtures.py`, privacy-redacted `DEMO DATA`) across wide `130x36` Pixel Lens terminals and compact `80x24` TTY Expert Lens sessions.
+> All screenshots below are captured offline using the privacy-redacted synthetic inspection fixture ([examples/sample_session.json](examples/sample_session.json)). No real device serials, hostnames, or user data are shown.
+
+### Interactive Web & Desktop Dashboard
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>Buyer Lens — Verdict, 3-Part Findings &amp; Negotiation Slip</strong><br>
+      <img src="docs/screenshots/web-buyer-review.png" alt="Xflash Web Dashboard Buyer Lens">
+    </td>
+    <td width="50%">
+      <strong>Expert Lens — Telemetry Workbench &amp; TUI Handoff</strong><br>
+      <img src="docs/screenshots/web-expert-workbench.png" alt="Xflash Web Dashboard Expert Lens">
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <strong>Interactive Hardware Testing Station — Screen Studio (Pixels, 16-Step Grayscale, 1px Sharpness &amp; Motion Hz)</strong><br>
+      <img src="docs/screenshots/web-screen-studio.png" alt="Xflash Screen Studio Hardware Test">
+    </td>
+  </tr>
+</table>
+
+### Dependency-Free Terminal UI (`xflash tui`)
 
 <table>
   <tr>
@@ -58,267 +79,188 @@ Most existing diagnostic tools suffer from four critical flaws:
 
 ---
 
-## ⚡ The Workshop-Bench Architecture (v3.0)
+## 🚀 Four Ways to Inspect Any Laptop
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│                      XFLASH DIAGNOSTICS v3.0                           │
-│                     "Check before you pay"                             │
-│                                                                        │
-│   [Normal Mode: Buyer Lenses]       [Advanced Mode: Hardware Lab]      │
-│   • Verdict first in plain English  • High-density register telemetry  │
-│   • 3-part finding explanations     • Raw SMART / NVMe hex decodes     │
-│   • Answered buyer questions        • ACPI thermal rise velocity       │
-│                                                                        │
-│   [Interactive Schematic]           [Command Palette & Tools]          │
-│   • Motherboard SVG component map   • Ctrl+K rapid keyboard navigation │
-│   • Live health coloring per zone   • Screen Studio (EDID, UFO Hz)     │
-│   • Deep links to raw telemetry     • Keyboard chatter & 9-zone pad    │
-│                                                                        │
-│   [Seller Listing Verification]     [USB Zero-Trace & Print Cert]      │
-│   • Opt-in claim comparison matrix  • Direct-to-USB report persistence │
-│   • Offline marketplace URL memo    • Print-to-PDF buyer certificate   │
-└────────────────────────────────────────────────────────────────────────┘
+Choose the workflow that fits your inspection environment:
+
+### 1. Terminal UI (`xflash tui`) + Live TUI ↔ Web Handoff
+Inspect any laptop inside Windows Terminal, PowerShell, `conhost`, SSH, `tmux`, or a bare Linux TTY with zero third-party Python dependencies:
+
+```bash
+# Interactive TUI (press Enter or :scan to start):
+xflash tui
+
+# Immediately begin a live scan on TUI startup:
+xflash tui --auto
+
+# Reconcile seller claims right from TUI startup:
+xflash tui --auto --claim-ram 16 --claim-storage 512 --claim-price 450
 ```
 
-### 1. Dual Execution Modes: Simple vs. Advanced
-- **Normal Mode (Verdict First):** Built around questions buyers actually ask (*"How healthy is the battery?", "Is the storage reliable?", "Why is it thermal throttling?"*). Every identified issue is formatted as a 3-part finding card:
-  1. **What's Wrong:** Plain-language statement of the anomaly.
-  2. **Why It Matters (Buyer Leverage):** Concrete impact on battery life, performance, or negotiation value.
-  3. **Recommended Action:** Specific next steps, tests, or price adjustment advice.
-- **Advanced Mode (DevTools Depth):** Unlocks full sensor tables, raw ATA/NVMe registers, CPU core topology, power state curves, and JSON telemetry export. Every Normal Mode finding features a **`[View Raw Register Telemetry ↗]`** deep-link directly into the matching Advanced view.
+Inside `xflash tui`, press **`:`** to open the command palette:
+- **`:serve [open]`** persists the active session to SQLite and launches the local Web GUI deep-linked to `?session=<id>&lens=<buyer|expert>` with live SSE synchronization (`SYNC` badge) — manual checks updated in TUI or Web sync live.
+- In Expert Web view, click **Resume in TUI** to copy `xflash tui --session <id>` (with `--portable` in USB mode).
 
-### 2. Interactive Laptop Hardware Schematic
-A responsive SVG motherboard schematic provides an exploded view of key laptop subsystems:
-- **Display & Webcam:** Resolution, panel technology, and camera link status.
-- **Chassis & Hinges:** Hinge structural wobble notes and physical alignment.
-- **Keyboard & Trackpad:** Switch bounce rates, chatter alerts, and pressure mapping.
-- **CPU & Cooling:** Core topology, thermal zones, fan RPM, and ACPI profile.
-- **NVMe Storage & RAM:** Wear percentage, media errors, and capacity verification.
-- **Battery:** Design vs. actual capacity, cycle count, and wear degradation.
-- **Ports (Left & Right):** USB speed negotiation (2.0 / 3.0 / 3.2), HDMI, and charging input.
+### 2. Downloaded Desktop App & Local Web Dashboard (`xflash desktop` / `xflash serve`)
+No Python or Node.js required on the laptop you are testing. Download standalone single-file binaries from [**GitHub Releases**](https://github.com/PixelApprentice/xflash/releases) (with `SHA256SUMS.txt`):
+- **Windows 10 / 11 Desktop GUI (zero console flash):** `xflash-windows-desktop-x86_64.exe` (or `xflash-windows-x86_64.exe desktop`)
+- **Linux (`x86_64`):** `chmod +x xflash-linux-x86_64 && ./xflash-linux-x86_64`
 
-### 3. Command Palette (`Ctrl+K` / `Cmd+K` / `Alt+E`)
-Keyboard-first navigation inspired by Raycast and Linear. Quickly trigger actions without leaving the keyboard:
-- `Auto-Detect Host Hardware`
-- `Load Reference Inspection Sample`
-- `Switch to Normal / Advanced View`
-- `Open Screen Studio / Keyboard Tester / Fan Acoustics`
-- `Print Inspection Certificate (PDF)`
-- `Save Zero-Trace Report to USB`
+Launching without arguments (or running `xflash desktop`) starts the local server on `127.0.0.1` and opens Xflash in a clean standalone **Desktop App window** (via Microsoft Edge `--app` on Windows 10/11 or Chromium/Chrome/Brave `--app` on Linux with an isolated temporary profile, falling back to your default browser when unavailable). Closing the Desktop App window shuts down the local backend cleanly with zero background leftover processes.
 
-### 4. Opt-in Seller Listing Claims
-Never falsely accuse a seller when claims aren't provided. The claims verification panel is an intentional, collapsible drawer where you can enter the seller's advertised specs (RAM, Storage, CPU, Model, Price, and Listing URL). Xflash automatically reconciles advertised specs against observed hardware registers.
+```bash
+# Launch standalone Desktop App window:
+xflash desktop
 
-### 5. Print-to-PDF Buyer Certificate
-A high-contrast, professional one-sheet inspection certificate (`@media print` optimized) ready to hand to a seller during purchase negotiations, complete with a local SHA-256 session integrity seal.
+# Auto-scan immediately and open directly on the inspection verdict:
+xflash desktop --auto --lens buyer
 
----
+# Install OS Application Menu / Desktop Shortcut (Linux .desktop + SVG icon, Windows .lnk):
+xflash desktop --install
+```
 
-## 🛠 Complete Interactive Hardware Testing Station
+Need ultra-minimal legacy browser rendering? Run `xflash serve` and open **`http://127.0.0.1:8080/lite`**.
 
-| Subsystem | Diagnostic Capabilities |
-| :--- | :--- |
-| **Display Panel & EDID** | Direct binary EDID parser decoding manufacturer (Samsung, BOE, LG, Sharp), panel type (**OLED/AMOLED vs. IPS vs. TN**), 10-bit HDR color depth, 16-step grayscale contrast ramp, 1px subpixel checkerboard, and live **UFO compositor refresh rate benchmark** (Hz & frame time). |
-| **Trackpad & Input** | **9-zone sensitivity matrix** (3x3 grid) detecting unresponsive edges or sticky corners, and real-time **Pointer Pressure API** measuring contact force (0%–100%). |
-| **Keyboard Switch Chatter** | Millisecond key-press bounce detection. Flags switch chatter and contact bounce (**<35ms**) to identify worn mechanical or membrane switches, mapped to a visual keyboard condition heatmap. |
-| **Cooling & Fan Acoustics** | ACPI platform profiles (**Performance Mode** vs. **Whisper Mode** vs. **Balanced**), live hwmon fan RPM monitoring, and a non-destructive 5-second thermal dissipation pulse measuring rise delta and ramp velocity (°C/s). |
-| **Physical Ports** | Live USB peripheral verification showing negotiated speed (**USB 2.0 480M**, **USB 3.0 5G**, **USB 3.2 10G**), HDMI/DisplayPort display outputs, and AC power delivery. |
-| **OS & Clean-Wipe** | Boot mode (UEFI vs. legacy BIOS/MBR), GPT vs. MBR partitioning, filesystem types, and **clean-wipe discrepancy detection** reconciling OS install logs against disk power-on hours. |
-
----
-
-## 💽 Zero-Trace USB Portable Mode (Windows + Linux)
-
-Carry Xflash on any standard USB drive and inspect laptops anywhere without installing software or leaving traces:
+### 3. Zero-Trace Portable USB Mode (`start-xflash.bat` / `run-portable.sh`)
+Unpack `xflash-usb-portable.zip` onto any USB stick so nothing touches the target laptop's internal SSD:
 
 ```
 USB_DRIVE/
-├── xflash/                  # Xflash source engine
-├── autorun.inf              # Windows AutoPlay launcher
-├── start-xflash.bat         # Windows one-click USB launcher (TUI + CLI)
-├── run-portable.sh          # Linux executable USB launcher (TUI + CLI)
-├── xflash_data/             # Local single-table SQLite database (saved to USB)
-└── xflash_reports/          # Generated HTML & JSON reports (saved to USB)
+├── .portable                # Automatically locks SQLite DB & exports onto the USB drive
+├── auto-scan.bat            # Windows 10/11 one-click pre-installed USB Auto-Scan
+├── auto-scan.sh             # Linux one-click pre-installed USB Auto-Scan
+├── start-xflash.bat         # Windows USB launcher (Desktop Web UI / --lite / tui / --auto)
+├── run-portable.sh          # Linux USB launcher (Desktop Web UI / --lite / tui / --auto)
+├── autorun.inf              # Windows Explorer Drive Label & AutoRun menu entries
+├── src/xflash/              # Pure-stdlib Python engine + prebuilt static Web UI
+├── xflash_data/             # Zero-trace USB SQLite database (inspections.sqlite3)
+└── xflash_reports/          # Auto-saved Buyer & Technical HTML + JSON reports
 ```
 
-- **Windows:** Plug in USB and double-click `start-xflash.bat` (or run `start-xflash.bat tui` / `start-xflash.bat scan` from Command Prompt / PowerShell).
-- **Linux:** Plug in USB and run `./run-portable.sh` (or `./run-portable.sh tui`).
-- **Zero Host Trace:** All SQLite databases, session records, and exported inspection certificates are stored on the USB stick. Nothing is written to the host laptop's internal disk.
+- **Windows 10 / 11:** Double-click `start-xflash.bat` (auto-detects `xflash.exe`, `xflash-windows-x86_64.exe`, embedded `.\python\python.exe`, or system Python).
+- **Linux:** Run `./run-portable.sh` (or `./run-portable.sh tui --portable`).
+
+### 4. Pre-Installed USB Auto-Scan (`auto-scan.bat` / `auto-scan.sh` / `xflash auto`)
+For maximum speed at a seller meetup, plug in a prepared USB stick and run **`auto-scan.bat`** (Windows 10/11) or **`./auto-scan.sh`** (Linux) — or run `xflash auto --portable`:
+
+1. **Automatically inspects every read-only subsystem** (`battery`, `storage` SMART/NVMe, `memory`, `cpu`, `thermals`, `fans`, `display`/EDID, `ac_adapter`, `ports`, `network`, OS install age & firmware).
+2. **Saves the complete session** to `xflash_data/inspections.sqlite3` on the USB stick.
+3. **Exports standalone HTML & JSON certificates** into `xflash_reports/auto-<session>.html` and `.json`.
+4. **Prints an actionable `BUYER DIRECTION` box** (`PASSED`, `REVIEW DISCREPANCIES`, `CRITICAL HARDWARE FAULT`, plus suggested price discount & exact commands to resume in TUI or Web UI with `--open-web`).
 
 ---
 
-## 📦 Installation & Quickstart (CLI & TUI)
+## 🎯 Dual-Lens Architecture: Buyer vs. Expert
 
-Xflash's core engine, collectors, and interactive Terminal UI (**`xflash tui`**) have **zero external runtime dependencies** and run **100% offline**.
-
-### 1. Instant Execution via `npx` or Global `npm` (Node 16+ & Python 3.10+)
-Run directly from any terminal without cloning the repository:
-
-```bash
-# Launch the interactive Terminal UI (pixel lens on Unicode terminals):
-npx @pixelapprentice/xflash tui
-
-# Run an instant live hardware scan in the terminal:
-npx @pixelapprentice/xflash scan
-
-# Reconcile against seller listing claims:
-npx @pixelapprentice/xflash scan --claim-ram 16 --claim-storage 512 --claim-model "ThinkPad T14"
-```
-
-Or install globally for instant `xflash` access anytime:
-
-```bash
-npm install -g @pixelapprentice/xflash
-xflash tui
-xflash scan
-```
-
-### 2. Python Native (`pipx` / `uvx` / Source Install)
-```bash
-# Run ephemerally with pipx or uv:
-pipx run xflash tui
-uvx xflash tui
-
-# Or install from source:
-git clone https://github.com/PixelApprentice/xflash.git
-cd xflash
-python3 -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\Activate.ps1
-pip install -e .
-xflash tui
-```
-
-### 3. Interactive Terminal UI (`xflash tui`)
-```bash
-# Launch interactive TUI (auto-selects Pixel lens on 120x34+ Unicode terminals, Expert lens on compact terminals):
-xflash tui
-
-# Inspect a pre-recorded snapshot JSON file:
-xflash tui examples/sample_session.json
-
-# Legacy consoles / virtual TTYs / pipes / screen readers:
-xflash tui --ascii --no-color
-xflash tui --plain
-xflash tui --once rules
-
-# Zero-trace USB portable mode:
-xflash tui --portable
-```
-Inside `xflash tui`:
-- **`1`–`6`** open hardware bays (`BAT`, `SSD`, `MEM`, `CPU`, `FAN`, `DSP`); **`7`**, **`8`**, **`9`** open Listing Specs, System/OS, and Coverage Matrix.
-- **`Tab` / `Shift+Tab`** (or **`←` / `→`** on detail pages) cycle through every view; **`0`** / **`Esc`** / **`Backspace`** returns home.
-- **`r`** opens Findings & Rules (**`/`** searches, **`!`** toggles fail/warn issues only, **`a`** shows all, **`Enter`** jumps to the related hardware bay).
-- **`↑`/`↓`**, **`j`/`k`**, **`PgUp`/`PgDn`**, **`Home`/`End`** scroll long hardware pages and finding evidence; **`v`** switches Pixel/Expert lens; **`:`** opens the command palette; **`?`** shows help.
-
-### 4. Standalone Zero-Python Binaries & Portable USB Kit
-No Python or Node.js on the target shop laptop? Download pre-built **Windows & Linux** artifacts from [**GitHub Releases**](https://github.com/PixelApprentice/xflash/releases) (verified via `SHA256SUMS.txt`):
-- **Linux:** `xflash-linux-x86_64` (`chmod +x xflash-linux-x86_64 && ./xflash-linux-x86_64 tui`)
-- **Windows:** `xflash-windows-x86_64.exe` (`xflash-windows-x86_64.exe tui`)
-- **Portable USB Kit:** `xflash-usb-portable.zip` (unzip to any USB stick; run `start-xflash.bat tui` on Windows or `./run-portable.sh tui` on Linux)
-
-Or prepare a USB drive with embedded Windows Python (~10 MB) from source:
-```bash
-# On Linux:
-./prepare-usb.sh
-
-# On Windows:
-prepare-usb.bat
-```
-See [**In-Store Shop Inspection Guide**](docs/offline-shop-inspection-guide.md) and [**Distribution & Hosting Guide**](docs/distribution.md).
-
-### 5. Terminal CLI Diagnostic Inspection
-Run live or snapshot inspection directly in the terminal:
-```bash
-# 1. Instant live hardware scan on the current machine:
-xflash scan
-
-# 2. Reconcile against seller listing claims with colored 3-part finding cards:
-xflash scan --claim-ram 16 --claim-storage 512 --claim-model "ThinkPad T14"
-
-# 3. Export an offline HTML or JSON report from terminal:
-xflash scan --claim-ram 16 --export-html xflash_reports/inspection.html
-
-# 4. Analyze pre-recorded snapshot files:
-xflash analyze examples/sample_session.json
-xflash analyze examples/sample_session.json --format json
-```
-
-### 6. Local Web Dashboard (Experimental / In Progress)
-```bash
-./xflash serve --port 8080
-python3 run.py --port 8080
-```
-Open **`http://127.0.0.1:8080`** and press **`Ctrl+K`** for the Command Palette. Note: the web UI is under active development; the **TUI (`xflash tui`) and CLI (`xflash scan`)** are the primary production-ready offline interfaces.
+| Capability | **Buyer Lens** (`Check before you pay`) | **Expert Lens** (`Inspection console`) |
+| :--- | :--- | :--- |
+| **Primary Goal** | Plain-English purchase verdict, step progress (`1 -> 2 -> 3`), and negotiation leverage | Deep hardware register audit, rule coverage matrix, and full raw evidence |
+| **Listing Input** | Built-in offline listing text extractor (`Extract specs offline`) + simple claims drawer | Structured seller claims inputs (`--claim-ram`, `--claim-storage`, `--claim-cpu`, `--claim-price`) |
+| **Gauges & Metrics** | 2 essential gauges (Battery Capacity & NVMe Endurance Used) + verified specs list | 3 gauges (Battery, NVMe Wear, CPU Thermal Sensor) + AC/fan/OS telemetry |
+| **Finding Cards** | 3-part Buyer cards (*What's wrong · Why it matters · Recommended action*) | Rule code (`BATTERY_CAPACITY_DEGRADATION`), confidence level, telemetry source, raw evidence |
+| **Inspection Workbench** | Offline **Negotiation & Fair-Price Slip** + Copy Seller Script + Physical Checklists | Filterable **Telemetry Workbench**, NVMe `critical_warning` bitmask decode, JSON export, **Resume in TUI** |
+| **Printable Summary** | **Buyer Inspection Certificate** (`@media print` one-pager) | **Technical Diagnostic Report** with coverage breakdown |
+| **Navigation & TUI** | Buyer-focused studios & checks | Full `Hardware` dock route (`Ctrl+K`) + compact `Expert` TUI lens |
 
 ---
 
-## 🔒 Zero-Trust Offline Architecture
+## 🛠 Hardware & Interactive Testing Stations
 
-| Guarantee | Policy |
+| Subsystem | Automated & Interactive Capabilities |
 | :--- | :--- |
-| **Zero Network Calls** | The server binds strictly to `127.0.0.1`. All CSS, SVGs, and GSAP animations are bundled offline. No external fonts, analytics, or CDNs are ever accessed. |
-| **Strict Privacy** | Serial numbers, MAC addresses, hostnames, and UUIDs are redacted from shareable reports. |
-| **Non-Destructive** | 100% read-only hardware inspection. No disk write tests, partition modifications, firmware writes, or destructive erasing. |
-| **Transparent Uncertainty** | Missing or unreadable telemetry is marked `inconclusive` or `skipped`. Missing data is never silently falsified as `pass` or healthy. |
+| **Battery & Power** | Design vs. full-charge capacity (mWh / uAh), cycle count, AC adapter wattage/online state (`Win32_Battery` + ACPI `BatteryStaticData`/`BatteryFullChargedCapacity` on Windows 10/11; `power_supply` sysfs / `upower` on Linux). |
+| **Storage & NVMe** | Multi-drive enumeration, NVMe percentage used, `critical_warning` bitmask decode, unrecoverable `media_errors`, power-on hours (`MSFT_StorageReliabilityCounter` / `Win32_DiskDrive` on Windows; `smartctl`, `nvme log`/`nvme smart-log`, sysfs `hwmon` on Linux). |
+| **Memory & CPU** | Observed GiB vs. decimal-GB storage reconciliation, physical core & logical thread counts, architecture (`x86_64`/`ARM64`). |
+| **Display Panel & EDID** | Binary EDID parsing (Samsung/LG/BOE/Sharp panel codes, OLED/LCD detection, 10-bit depth, diagonal size), dead-pixel fullscreen cycler, 16-step grayscale, 1px sharpness grid, and compositor refresh rate estimator. |
+| **Keyboard, Trackpad & Audio** | Live key press & <35ms switch chatter bounce detector, 9-zone trackpad matrix + pressure gauge, local offline mic/webcam preview and L/R speaker test tones. |
+| **Cooling, Ports & OS** | ACPI `platform_profile` inspection/control (where supported by Linux firmware), `hwmon` fan RPM, read-only 5s CPU thermal pulse benchmark, USB speed negotiation, external video connectors, UEFI vs. BIOS/MBR, partition table, and clean-wipe age checks. |
 
 ---
 
-## 🧪 Automated Testing & QA
+## 🖥 Supported Operating Systems (Windows 10 / 11 & Major Linux Distros)
 
-Xflash maintains a strict test suite covering edge cases, invalid telemetry, and browser workflows:
+| OS / Environment | Support Details |
+| :--- | :--- |
+| **Windows 10** (`1809`–`22H2`) | Native PowerShell CIM (`Get-CimInstance`, no deprecated `wmic`), automatic `root/wmi` `BatteryStaticData`/`BatteryFullChargedCapacity` fallback when `Win32_Battery` omits capacities, Windows Terminal + `conhost` VT/ASCII fallback. |
+| **Windows 11** (`21H2`–`24H2+`) | Full CIM compliance (`wmic`-free for 24H2+), GPT/MBR boot disk check, `InstallDate` DMTF/ISO/`/Date()/` parsing, Win11 Terminal truecolor + `auto-scan.bat`. |
+| **Ubuntu / Debian / Pop!_OS / Mint** | `sysfs`/`procfs`, `dpkg.log` / `installer/syslog` install age, `smartctl` + `nvme-cli` v1/v2 support, truecolor/256-color PTY + `TERM=linux` fallback. |
+| **Fedora / RHEL / Rocky / Alma** | Covers both `dnf.log` and Fedora 41+ `dnf5.log` / `anaconda.log`, ACPI `platform_profile`, full DRM/EDID & `hwmon` sensors. |
+| **Arch Linux / Manjaro / EndeavourOS** | Parses `/var/log/pacman.log` timestamps cleanly, full `nvme` / `hwmon` / DRM collector support. |
+| **openSUSE / Alpine / Minimal Linux** | Handles `zypp/history`, `apk.log`, `/etc/machine-id` fallback, and graceful degradation when `lsblk -J`, `upower`, or root SMART access is absent. |
+
+*Note: macOS is intentionally excluded because no native Apple IOKit collector is implemented.*
+
+---
+
+## 🔒 Zero-Trust Offline Security & Privacy
+
+| Guarantee | Implementation |
+| :--- | :--- |
+| **100% Loopback Offline** | HTTP server binds strictly to `127.0.0.1`. React SPA (`frontend/`), Tailwind CSS, SVG assets, and `lite.html` are prebuilt into [src/xflash/web/static/](src/xflash/web/static/) with zero external font/CDN requests. |
+| **CSRF & DNS-Rebinding Guards** | Rejects non-loopback `Origin`, `Host`, and `Sec-Fetch-Site: cross-site` requests (`403`), enforces 5 MiB JSON payload limits (`413`), and serves strict `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cross-Origin-Resource-Policy: same-origin` headers. |
+| **Path & Header Safety** | Sanitizes session IDs (`sanitize_session_id`), prevents `..` path traversal on static files and exports, and eliminates raw `innerHTML` sinks in `lite.html`. |
+| **Privacy Redaction** | Recursively strips serial numbers, UUIDs, hostnames, usernames, WWNs, and MAC addresses via [src/xflash/presentation.py](src/xflash/presentation.py) before saving/exporting shareable reports. |
+| **Zero Host Mutation** | Strictly read-only hardware telemetry collection; no disk writes to the target drive, no stress/destructive storage tests, and automatic missing-data marking (`inconclusive` / `skipped`, never silent `pass`). |
+
+---
+
+## 📦 Installation & Developer Workflow
+
+### Package / Quickstart Options
 
 ```bash
-# Install test dependencies (Playwright)
-pip install -e ".[test]"
-playwright install chromium
+# 1. Instant npm / npx CLI wrapper (requires Node 16+ & Python 3.10+)
+npx @pixelapprentice/xflash tui --auto
+npx @pixelapprentice/xflash scan --claim-ram 16 --claim-storage 512
 
-# Run stdlib AST & zero-dependency hygiene audit:
+# 2. Python ephemeral or source install (zero external runtime Python deps)
+pipx run xflash tui
+git clone https://github.com/PixelApprentice/xflash.git && cd xflash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+```
+
+### Rebuilding Frontend Assets & USB Bundles
+
+```bash
+# Rebuild the React 19 + Vite frontend into src/xflash/web/static/
+cd frontend && npm install && npm test && npm run build && cd ..
+
+# Stage npm package payload & build portable USB zip bundle
+python3 tools/sync_npm_package.py
+python3 tools/prepare_offline_usb.py --bundle-zip --out dist/xflash-usb-portable.zip
+```
+
+---
+
+## 🧪 Automated Verification
+
+```bash
+# 1. Stdlib-only AST & repo hygiene check (37 Python files)
 python3 tools/check_hygiene.py
 
-# Run all 218 Python unit, CLI, TUI, and E2E browser tests:
+# 2. Frontend unit tests & TypeScript typecheck (Vitest + tsc)
+cd frontend && npm test && npx tsc --noEmit && cd ..
+
+# 3. Python unit, collector, TUI, SQLite concurrency, security & Playwright E2E suite
 .venv/bin/python -m unittest discover -s tests -v
 
-# Run all 9 Node.js npm bridge tests:
-cd distribution/npm && npm test
+# 4. Node.js npm wrapper tests & tarball budget check
+cd distribution/npm && npm test && npm pack --dry-run
 ```
 
-### Coverage Highlights:
-- **Interactive TUI (`test_tui`, `test_tui_adapter`, `test_tui_real` — 96 tests):** Pixel & Expert responsive rendering (`130x36` down to `80x24`), Windows VT / Linux PTY / `--plain` / `--ascii` fallback, ANSI navigation, 3-part finding cards, real snapshot reconciliation, and scan cancellation safety.
-- **CLI & Analysis Engine (`test_cli` 12 tests, `test_analysis` 28 tests):** Terminal ANSI/ASCII report rendering, `xflash scan`/`analyze`, HTML/JSON escaping, battery degradation, NVMe/SMART bitmasks, and RAM decimal/binary mismatch detection.
-- **Cross-Platform Collectors (`test_collectors` 24 tests, `test_collectors_windows` 11 tests):** Synthetic Linux sysfs/proc/DRM/hwmon fixtures, Windows PowerShell/CIM/WMI JSON fixtures, safe read-only subprocess timeouts, and missing/malformed handling.
-- **Single-Table SQLite DB (`test_db` — 10 tests):** Single `sessions` table schema, automatic legacy 5-table migration, resource-clean connections, cascade/delete semantics, and zero-trace portable path routing.
-- **Packaging & Hygiene (`test_distribution` — 4 tests):** Zero runtime third-party imports audit (`tools/check_hygiene.py`), clean wheel/sdist layout, and portable launcher checks.
-- **Experimental Web UI (`UITestsPlaywright` — 14 tests):** End-to-end headless Chromium browser tests covering sample analysis, claims reconciliation, manual checklist, interactive tools suite, and portable export.
+See [docs/known-limitations.md](docs/known-limitations.md) for verified host hardware vs. mocked/CI test boundaries.
 
 ---
 
-## 👨‍💻 Author & Maintainer
+## 👨‍💻 Maintainer & Contributing
 
-Created with pride by **[PixelApprentice](https://github.com/PixelApprentice)**.
+Created by **[PixelApprentice](https://github.com/PixelApprentice)** · Repository: [github.com/PixelApprentice/xflash](https://github.com/PixelApprentice/xflash)
 
-- **GitHub:** [@PixelApprentice](https://github.com/PixelApprentice)
-- **Repository:** [github.com/PixelApprentice/xflash](https://github.com/PixelApprentice/xflash)
-
----
-
-## 💖 Support & Donate
-
-Xflash is completely free and open source. If this software helped you test a used laptop, save money, or avoid buying damaged hardware, please consider supporting ongoing development:
-
-- **GitHub Sponsors:** [sponsor @PixelApprentice](https://github.com/sponsors/PixelApprentice)
-- **Ko-fi:** [ko-fi.com/PixelApprentice](https://ko-fi.com/PixelApprentice)
-- **Buy Me a Coffee:** [buymeacoffee.com/PixelApprentice](https://buymeacoffee.com/PixelApprentice)
-
-### Crypto Support
-| Coin | Address |
-| :--- | :--- |
-| **Bitcoin (BTC)** | `bc1qpixelapprenticeusedlaptopkitbtc89x` |
-| **Ethereum (ETH)** | `0xPixelApprenticeLaptopBuyerKitEth77a` |
-| **Monero (XMR)** | `888tXMRPixelApprenticePrivateLaptopFund99x` |
+Issues, real hardware collector fixtures, and pull requests are welcome. Please keep runtime Python dependencies stdlib-only and include synthetic fixtures covering missing/permission-denied telemetry for any new collector changes.
 
 ---
 
 ## 📄 License
 
-This project is licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE).

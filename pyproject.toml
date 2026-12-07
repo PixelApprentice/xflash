@@ -60,7 +60,7 @@ laptop-inspector = "xflash.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"xflash.web" = ["static/*"]
+"xflash.web" = ["static/*", "static/assets/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

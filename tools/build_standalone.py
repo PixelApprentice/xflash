@@ -21,6 +21,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 PYPROJECT_PATH = ROOT_DIR / "pyproject.toml"
 
 HIDDEN_IMPORTS = (
+    "xflash.desktop",
     "xflash.tui.real",
     "xflash.tui.pscreens",
     "xflash.collectors.linux",
@@ -144,7 +145,7 @@ def _verify_binary(bin_path: Path) -> bool:
     return True
 
 
-def build_pyinstaller(dist_dir: Path, name: str = "xflash", verify: bool = False) -> bool:
+def build_pyinstaller(dist_dir: Path, name: str = "xflash", verify: bool = False, windowed: bool = False) -> bool:
     """Compile a single-file zero-dependency executable using PyInstaller."""
     print("=" * 76)
     print(" COMPILING STANDALONE BINARY WITH PYINSTALLER")
@@ -172,7 +173,7 @@ def build_pyinstaller(dist_dir: Path, name: str = "xflash", verify: bool = False
         "--noconfirm",
         "--clean",
         "--onefile",
-        "--console",
+        "--windowed" if windowed else "--console",
         "--name",
         base_name,
         "--paths",
@@ -216,13 +217,14 @@ def main() -> int:
     parser.add_argument("--zipapp", action="store_true", help="Create .pyz zipapp archive using Python stdlib")
     parser.add_argument("--out", type=Path, help="Output destination directory or file")
     parser.add_argument("--name", default="xflash", help="Executable name (default: xflash)")
+    parser.add_argument("--windowed", action="store_true", help="Build desktop GUI binary without terminal console window")
     parser.add_argument("--verify", action="store_true", help="Run smoke checks on built binary")
     parser.add_argument("--checksums", action="store_true", help="Generate SHA256SUMS.txt in output directory")
     args = parser.parse_args()
 
     if args.all:
         dist_dir = args.out or (ROOT_DIR / "dist")
-        p_ok = build_pyinstaller(dist_dir, name=args.name, verify=args.verify)
+        p_ok = build_pyinstaller(dist_dir, name=args.name, verify=args.verify, windowed=args.windowed)
         z_ok = build_zipapp(dist_dir / "xflash.pyz")
         if args.checksums and dist_dir.is_dir():
             sums = write_checksums(dist_dir)
@@ -230,7 +232,7 @@ def main() -> int:
         return 0 if (p_ok and z_ok) else 1
     elif args.pyinstaller:
         dist_dir = args.out or (ROOT_DIR / "dist")
-        success = build_pyinstaller(dist_dir, name=args.name, verify=args.verify)
+        success = build_pyinstaller(dist_dir, name=args.name, verify=args.verify, windowed=args.windowed)
         if success and args.checksums:
             sums = write_checksums(dist_dir)
             print(f"OK: wrote checksums to {sums}")

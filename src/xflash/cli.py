@@ -39,12 +39,51 @@ def build_parser() -> argparse.ArgumentParser:
     scan_parser.add_argument("--no-color", action="store_true", help="Disable ANSI color output in terminal")
     scan_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
 
+    # 1b. Comprehensive Auto-Scan Command (Pre-Installed USB / Hands-Free Inspection)
+    auto_parser = subparsers.add_parser(
+        "auto",
+        aliases=["auto-scan"],
+        help="Automatically inspect nearly every hardware aspect, export USB reports, save session, and print buyer direction",
+    )
+    auto_parser.add_argument("--claim-model", help="Seller's advertised laptop model")
+    auto_parser.add_argument("--claim-ram", type=float, help="Seller's advertised RAM in GiB")
+    auto_parser.add_argument("--claim-storage", type=float, help="Seller's advertised storage in GB")
+    auto_parser.add_argument("--claim-cpu", help="Seller's advertised CPU spec")
+    auto_parser.add_argument("--claim-price", type=float, help="Listing asking price in local currency")
+    auto_parser.add_argument("--url", help="Marketplace listing URL or memo (stored locally)")
+    auto_parser.add_argument("--export-dir", type=Path, help="Directory for HTML/JSON reports (default: xflash_reports)")
+    auto_parser.add_argument("--no-color", action="store_true", help="Disable ANSI color output in terminal")
+    auto_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
+    auto_parser.add_argument("--open-web", action="store_true", help="Also open the interactive local web dashboard on the scanned session")
+    auto_parser.add_argument("--lens", choices=("buyer", "expert"), default="buyer", help="Initial Web UI lens when --open-web is used")
+    auto_parser.add_argument("--port", type=int, default=8080, help="Web UI port when --open-web is used (default: 8080)")
+
     # 2. Serve Command (Local Offline Web Dashboard)
     serve_parser = subparsers.add_parser("serve", help="Launch local offline web dashboard & REST server")
     serve_parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1)")
     serve_parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default: 8080)")
     serve_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode (stores DB on current drive)")
     serve_parser.add_argument("--no-browser", action="store_true", help="Do not automatically launch web browser on startup")
+
+    # 2b. Desktop Application Window Command (Windows 10/11 Edge/Chrome App & Linux Desktop)
+    desktop_parser = subparsers.add_parser(
+        "desktop",
+        aliases=["app", "gui"],
+        help="Launch Xflash in an isolated native Desktop app window (Edge/Chrome --app mode with browser fallback)",
+    )
+    desktop_parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1)")
+    desktop_parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default: 8080)")
+    desktop_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
+    desktop_parser.add_argument("--auto", action="store_true", help="Automatically scan laptop first and open directly on the results")
+    desktop_parser.add_argument("--claim-model", help="Seller's advertised laptop model (with --auto)")
+    desktop_parser.add_argument("--claim-ram", type=float, help="Seller's advertised RAM in GiB (with --auto)")
+    desktop_parser.add_argument("--claim-storage", type=float, help="Seller's advertised storage in GB (with --auto)")
+    desktop_parser.add_argument("--claim-cpu", help="Seller's advertised CPU spec (with --auto)")
+    desktop_parser.add_argument("--claim-price", type=float, help="Listing asking price (with --auto)")
+    desktop_parser.add_argument("--url", help="Marketplace listing URL or memo (with --auto)")
+    desktop_parser.add_argument("--lens", choices=("buyer", "expert"), default="buyer", help="Initial Desktop lens (default: buyer)")
+    desktop_parser.add_argument("--no-browser", action="store_true", help="Start desktop local service without opening a window")
+    desktop_parser.add_argument("--install", action="store_true", help="Install OS Desktop / Application Menu shortcut and exit")
 
     # 3. Analyze Command (Snapshot File Analysis)
     analyze_parser = subparsers.add_parser("analyze", help="Analyze a pre-recorded snapshot JSON file")
@@ -66,6 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     tui_parser.add_argument("--no-color", action="store_true", help="Disable ANSI colour")
     tui_parser.add_argument("--ascii", action="store_true", help="ASCII-only glyphs for legacy consoles")
     tui_parser.add_argument("--lens", choices=("auto", "expert", "pixel"), default="auto", help="UI lens preference")
+    tui_parser.add_argument("--auto", action="store_true", help="Immediately run a live hardware scan on TUI startup")
     tui_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
 
     # Global flags
@@ -92,7 +132,7 @@ def _collect_live_or_fallback(claims: dict[str, Any]) -> dict[str, Any]:
         return {
             "inspection": {"id": "LIVE-PROBE-001"},
             "system": {
-                "vendor": platform.node(),
+                "vendor": "Unknown",
                 "model": platform.machine(),
                 "os_name": platform.system(),
                 "kernel_release": platform.release(),
@@ -101,8 +141,7 @@ def _collect_live_or_fallback(claims: dict[str, Any]) -> dict[str, Any]:
         }
 
 
-def _run_scan_command(args: argparse.Namespace) -> int:
-    """Execute live or snapshot terminal hardware scan."""
+def _build_claims_from_args(args: argparse.Namespace) -> dict[str, Any]:
     claims: dict[str, Any] = {}
     if getattr(args, "claim_model", None):
         claims["model"] = args.claim_model
@@ -116,6 +155,12 @@ def _run_scan_command(args: argparse.Namespace) -> int:
         claims["price"] = args.claim_price
     if getattr(args, "url", None):
         claims["listing_url"] = args.url
+    return claims
+
+
+def _run_scan_command(args: argparse.Namespace) -> int:
+    """Execute live or snapshot terminal hardware scan."""
+    claims = _build_claims_from_args(args)
 
     snapshot_path = getattr(args, "snapshot", None)
     if snapshot_path:
@@ -194,6 +239,107 @@ def _run_scan_command(args: argparse.Namespace) -> int:
     return 1 if report.get("risk_state") in ("high", "high_risk", "critical") else 0
 
 
+def _build_auto_direction(snapshot: dict[str, Any], report: dict[str, Any]) -> tuple[str, list[str]]:
+    """Compute clear, evidence-bounded buyer direction and next actions for auto-scan."""
+    from .listing_parser import suggest_bargaining_discount
+    from .presentation import verdict_summary
+
+    battery = snapshot.get("battery") or {}
+    bat_health = battery.get("health_pct")
+    bat_wear = max(0.0, 100.0 - float(bat_health)) if isinstance(bat_health, (int, float)) else None
+    devices = (snapshot.get("storage") or {}).get("devices") or []
+    media_errors = sum(int(d.get("media_errors") or 0) for d in devices if isinstance(d, dict) and d.get("media_errors"))
+    coverage = report.get("coverage") or {}
+    ram_match = coverage.get("memory_capacity_claim") not in ("high", "warning")
+    storage_match = coverage.get("storage_capacity_claim") not in ("high", "warning")
+    claims = snapshot.get("claims") or {}
+    asking = claims.get("asking_price") if claims.get("asking_price") is not None else claims.get("price")
+
+    advice = suggest_bargaining_discount(
+        findings=report.get("findings") or [],
+        ram_match=ram_match,
+        storage_match=storage_match,
+        battery_wear_pct=bat_wear,
+        thermal_throttling=False,
+        media_errors=media_errors,
+        asking_price=float(asking) if isinstance(asking, (int, float)) else None,
+    )
+
+    _, headline, _ = verdict_summary(report)
+    steps: list[str] = [advice["summary"]]
+    for pt in advice.get("bargaining_points", [])[:4]:
+        steps.append(f"• {pt}")
+
+    ext = snapshot.get("system_extended") or {}
+    if ext.get("is_recent_wipe"):
+        steps.append(f"• OS install appears recent ({ext.get('os_install_age_estimate', 'recent')}) — check SSD power-on hours for resale wipe context.")
+    skipped = [k for k, v in coverage.items() if str(v).lower() in ("skipped", "unavailable", "unknown")]
+    if skipped:
+        steps.append(f"• {len(skipped)} check(s) could not verify sensors automatically ({', '.join(skipped[:4])}); verify physically.")
+    steps.append("• Run physical Screen, Keyboard, Trackpad, Ports, and Chassis checks in Xflash Web UI or TUI before paying.")
+    return headline, steps
+
+
+def _run_auto_command(args: argparse.Namespace) -> int:
+    """Hands-free comprehensive auto-scan for portable USB / desktop inspection workflows."""
+    from .db import Database, get_default_db_path, get_reports_dir, is_portable_mode
+    from .presentation import sanitize_session_id
+
+    claims = _build_claims_from_args(args)
+    portable = True if getattr(args, "portable", False) else is_portable_mode()
+    snapshot = _collect_live_or_fallback(claims)
+    report = analyze_snapshot(snapshot)
+    use_color = not getattr(args, "no_color", False)
+
+    session_id = str((snapshot.get("inspection") or {}).get("id") or "AUTO-SCAN")
+    db_path = get_default_db_path(portable=portable)
+    try:
+        db = Database(db_path)
+        saved_id = db.save_session(snapshot, report, operator_notes="Auto-Scan Inspection")
+        if saved_id:
+            session_id = str(saved_id)
+    except Exception as exc:
+        print(f"Notice: SQLite persistence skipped ({exc})", file=sys.stderr)
+
+    reports_dir = Path(args.export_dir) if getattr(args, "export_dir", None) else get_reports_dir(portable=portable)
+    safe_id = sanitize_session_id(session_id, fallback="AUTO-SCAN")
+    html_path = reports_dir / f"auto-{safe_id}.html"
+    json_path = reports_dir / f"auto-{safe_id}.json"
+    try:
+        reports_dir.mkdir(parents=True, exist_ok=True)
+        html_path.write_text(to_html(report), encoding="utf-8")
+        json_path.write_text(to_json(report), encoding="utf-8")
+    except OSError as exc:
+        print(f"Notice: Could not write auto-scan reports ({exc})", file=sys.stderr)
+
+    print(format_terminal_report(snapshot, report, use_color=use_color))
+    headline, steps = _build_auto_direction(snapshot, report)
+    print("=" * 72)
+    print(f" BUYER DIRECTION: {headline}  (Session: {session_id})")
+    print("=" * 72)
+    for line in steps:
+        print(f" {line}")
+    print("-" * 72)
+    print(f" Saved HTML Report : {html_path}")
+    print(f" Saved JSON Report : {json_path}")
+    print(f" Saved SQLite DB   : {db_path}")
+    print(f" Explore in TUI    : xflash tui --session {session_id}" + (" --portable" if portable else ""))
+    print(f" Open Web UI       : xflash serve" + (" --portable" if portable else ""))
+    print("=" * 72)
+
+    if getattr(args, "open_web", False):
+        lens = getattr(args, "lens", "buyer")
+        run_server(
+            host="127.0.0.1",
+            port=getattr(args, "port", 8080),
+            portable=portable,
+            open_browser=True,
+            initial_query=f"session={session_id}&lens={lens}",
+        )
+
+    return 1 if report.get("risk_state") in ("high", "high_risk", "critical") else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if sys.platform == "win32":
         try:
@@ -222,6 +368,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.subcommand in ("scan", "inspect", "check"):
         return _run_scan_command(args)
 
+    if args.subcommand in ("auto", "auto-scan"):
+        return _run_auto_command(args)
+
     if args.subcommand == "serve":
         run_server(
             host=args.host,
@@ -230,6 +379,23 @@ def main(argv: list[str] | None = None) -> int:
             open_browser=not no_browser,
         )
         return 0
+
+    if args.subcommand in ("desktop", "app", "gui"):
+        from .desktop import install_desktop_shortcut, run_desktop_app
+        if getattr(args, "install", False):
+            dest = install_desktop_shortcut(portable=is_portable)
+            if sys.stdout is not None:
+                print(f"Installed Xflash Desktop shortcut: {dest}")
+            return 0
+        return run_desktop_app(
+            host=args.host,
+            port=args.port,
+            portable=is_portable,
+            auto_scan=getattr(args, "auto", False),
+            claims=_build_claims_from_args(args),
+            lens=getattr(args, "lens", "buyer"),
+            browser_mode=not no_browser,
+        )
 
     if args.subcommand == "analyze":
         return _run_scan_command(args)
@@ -240,16 +406,17 @@ def main(argv: list[str] | None = None) -> int:
         args.snapshot = snapshot_path
         return _run_scan_command(args)
 
-    # If no subcommand provided: default to launching dashboard
-    print("No subcommand specified. Starting local workshop dashboard on http://127.0.0.1:8080 ...")
-    print("Tip: Run 'xflash scan' for instant live terminal hardware inspection.")
-    run_server(
+    # If no subcommand provided: launch Desktop app window cleanly
+    from .desktop import run_desktop_app
+    if sys.stdout is not None:
+        print("Launching Xflash Desktop Application...")
+        print("Tips: 'xflash tui --auto' (terminal UI) | 'xflash auto --portable' (USB auto-scan)")
+    return run_desktop_app(
         host="127.0.0.1",
         port=8080,
         portable=is_portable,
-        open_browser=not no_browser,
+        browser_mode=not no_browser,
     )
-    return 0
 
 
 if __name__ == "__main__":

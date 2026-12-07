@@ -178,6 +178,25 @@ class CLITests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("portable (zero-trace)", f.getvalue())
 
+    def test_cli_auto_command_portable_exports_reports_and_direction(self):
+        import tempfile
+
+        sample = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            reports_dir = Path(tmp) / "usb_reports"
+            f = io.StringIO()
+            with patch("xflash.cli._collect_live_or_fallback", return_value=sample), \
+                 patch.dict("os.environ", {"XFLASH_PORTABLE_DIR": tmp}, clear=False), \
+                 patch("sys.stdout", f):
+                rc = main(["auto", "--portable", "--no-color", "--export-dir", str(reports_dir), "--claim-price", "650"])
+            self.assertIn(rc, (0, 1))
+            out = f.getvalue()
+            self.assertIn("BUYER DIRECTION:", out)
+            self.assertIn("Explore in TUI", out)
+            self.assertTrue(any(p.suffix == ".html" for p in reports_dir.iterdir()))
+            self.assertTrue(any(p.suffix == ".json" for p in reports_dir.iterdir()))
+            self.assertTrue((Path(tmp) / "xflash_data" / "inspections.sqlite3").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

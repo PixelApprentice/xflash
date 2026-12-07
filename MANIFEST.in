@@ -6,6 +6,7 @@ recursive-include src/xflash/web/static *
 
 prune tests
 prune research
+prune frontend
 prune distribution
 prune tools
 prune docs

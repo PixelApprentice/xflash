@@ -26,6 +26,8 @@ USB_ROOT_FILES = (
     "LICENSE",
     "README.md",
     ".portable",
+    "auto-scan.bat",
+    "auto-scan.sh",
     "autorun.inf",
     "autorun.sh",
     "run.py",

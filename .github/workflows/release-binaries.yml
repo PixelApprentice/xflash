@@ -18,9 +18,15 @@ jobs:
           - os: ubuntu-latest
             binary_name: xflash-linux-x86_64
             artifact_file: xflash-linux-x86_64
+            extra_flags: ""
           - os: windows-latest
             binary_name: xflash-windows-x86_64
             artifact_file: xflash-windows-x86_64.exe
+            extra_flags: ""
+          - os: windows-latest
+            binary_name: xflash-windows-desktop-x86_64
+            artifact_file: xflash-windows-desktop-x86_64.exe
+            extra_flags: "--windowed"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +36,7 @@ jobs:
       - name: Install PyInstaller
         run: python -m pip install --upgrade pip pyinstaller
       - name: Build and verify standalone executable
-        run: python tools/build_standalone.py --pyinstaller --name "${{ matrix.binary_name }}" --verify --out dist
+        run: python tools/build_standalone.py --pyinstaller ${{ matrix.extra_flags }} --name "${{ matrix.binary_name }}" --verify --out dist
       - name: Upload standalone executable artifact
         uses: actions/upload-artifact@v4
         with:
@@ -75,6 +81,7 @@ jobs:
           files: |
             dist/xflash-linux-x86_64
             dist/xflash-windows-x86_64.exe
+            dist/xflash-windows-desktop-x86_64.exe
             dist/xflash.pyz
             dist/xflash-usb-portable.zip
             dist/*.whl

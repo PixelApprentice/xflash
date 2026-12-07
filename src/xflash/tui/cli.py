@@ -53,6 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-color", action="store_true")
     p.add_argument("--ascii", action="store_true", help="ASCII-only glyphs for legacy consoles")
     p.add_argument("--lens", choices=["auto", "expert", "pixel"], default="auto", help="UI lens preference")
+    p.add_argument("--auto", action="store_true", help="Immediately start a live hardware scan on TUI launch")
     p.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
     return p
 
@@ -129,6 +130,12 @@ def main(argv: Optional[list] = None, backend: Optional[Backend] = None, stdout=
     app.lens_pref = getattr(args, "lens", "auto")
     if session_ref:
         app.set_session(backend.load(session_ref), "home")
+    elif getattr(args, "auto", False):
+        if backend.is_demo:
+            app.set_session(backend.load("demo"), "rules")
+        else:
+            from .backend import ScanOptions
+            app.start_scan(ScanOptions())
     with Terminal() as term:
         app.run(term)
     return 0

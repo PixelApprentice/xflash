@@ -2,11 +2,21 @@
 Version=1.0
 Type=Application
 Name=Xflash Laptop Diagnostics
-GenericName=Hardware Diagnostics & Buyer Assurance
-Comment=Check before you pay - Offline hardware inspection tool for used laptops
-Exec=sh -c '"$(dirname "%k")/run-portable.sh"'
+GenericName=Offline Hardware Diagnostics & Buyer Assurance
+Comment=Check before you pay - Offline used-laptop diagnostic desktop app
+Exec=sh -c '"$(dirname "%k")/run-portable.sh" desktop'
 Icon=utilities-system-monitor
-Terminal=true
+Terminal=false
+StartupWMClass=XflashDesktop
 Categories=System;HardwareSettings;Utility;
 Keywords=hardware;diagnostic;laptop;battery;smart;xflash;
 StartupNotify=true
+Actions=AutoScan;TerminalUI;
+
+[Desktop Action AutoScan]
+Name=USB Auto-Scan (Full Check + Buyer Direction)
+Exec=sh -c '"$(dirname "%k")/auto-scan.sh"'
+
+[Desktop Action TerminalUI]
+Name=Launch Terminal UI (TUI)
+Exec=sh -c '"$(dirname "%k")/run-portable.sh" tui --portable --auto'

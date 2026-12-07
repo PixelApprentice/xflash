@@ -28,8 +28,12 @@ class DistributionTests(unittest.TestCase):
             with zipfile.ZipFile(out_zip, "r") as zf:
                 zf.extractall(extract_dir)
 
-            for req in ("start-xflash.bat", "run-portable.sh", ".portable", "run.py", "src/xflash/tui/app.py"):
+            for req in ("auto-scan.bat", "auto-scan.sh", "start-xflash.bat", "run-portable.sh", ".portable", "run.py", "src/xflash/tui/app.py"):
                 self.assertTrue((extract_dir / req).exists(), f"missing {req} in USB bundle")
+
+            autorun_text = (extract_dir / "autorun.inf").read_text(encoding="utf-8")
+            self.assertIn("auto-scan.bat", autorun_text)
+            self.assertNotIn("aegis.ico", autorun_text)
 
             env = dict(os.environ)
             env.pop("PYTHONPATH", None)

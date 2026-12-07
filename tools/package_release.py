@@ -29,8 +29,9 @@ REQUIRED_IN_WHEEL = (
     "xflash/tui/pscreens.py",
     "xflash/collectors/linux.py",
     "xflash/collectors/windows.py",
-    "xflash/web/static/app.js",
-    "xflash/web/static/gsap.min.js",
+    "xflash/web/static/index.html",
+    "xflash/web/static/lite.html",
+    "xflash/web/static/favicon.svg",
 )
 
 FORBIDDEN_PREFIXES = (
@@ -82,6 +83,11 @@ def verify_wheel(wheel_path: Path) -> list[str]:
     for req in REQUIRED_IN_WHEEL:
         if req not in names:
             errors.append(f"wheel missing required runtime file: {req}")
+
+    if not any(n.startswith("xflash/web/static/assets/") and n.endswith(".js") for n in names):
+        errors.append("wheel missing built frontend JS bundle in xflash/web/static/assets/")
+    if not any(n.startswith("xflash/web/static/assets/") and n.endswith(".css") for n in names):
+        errors.append("wheel missing built frontend CSS bundle in xflash/web/static/assets/")
 
     for name in names:
         if name.startswith(FORBIDDEN_PREFIXES) or "__pycache__" in name or name.endswith((".pyc", ".sqlite3")):

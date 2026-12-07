@@ -27,3 +27,5 @@ tab_*.png
 .taste-skill/
 distribution/npm/python/
 distribution/npm/*.tgz
+frontend/node_modules/
+frontend/dist/

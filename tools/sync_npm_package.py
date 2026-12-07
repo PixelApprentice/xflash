@@ -66,11 +66,16 @@ def sync_npm_package(verify: bool = True) -> dict:
             dest_pkg / "cli.py",
             dest_pkg / "tui" / "app.py",
             dest_pkg / "tui" / "cli.py",
-            dest_pkg / "web" / "static" / "app.js",
+            dest_pkg / "web" / "static" / "index.html",
+            dest_pkg / "web" / "static" / "lite.html",
         )
         missing = [str(p.relative_to(NPM_DIR)) for p in required if not p.is_file()]
         if missing:
             raise RuntimeError(f"Staged npm python payload missing files: {missing}")
+
+        assets_dir = dest_pkg / "web" / "static" / "assets"
+        if not any(assets_dir.glob("*.js")) or not any(assets_dir.glob("*.css")):
+            raise RuntimeError("Staged npm python payload missing built frontend JS/CSS assets")
 
         forbidden = [
             str(p.relative_to(NPM_DIR))

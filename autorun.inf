@@ -1,13 +1,16 @@
 ; Xflash Laptop Diagnostics - USB Portable AutoRun Configuration
 ; -----------------------------------------------------------------
-; When inserted on Windows 8, 10, 11, this configures the drive's
-; label, icon, and right-click AutoPlay action in Windows Explorer.
+; When inserted on Windows 10 or 11, this configures the drive's
+; label and right-click AutoPlay / Explorer actions.
 ; -----------------------------------------------------------------
 
 [autorun]
-open=start-xflash.bat
-icon=aegis.ico
-label=Xflash Hardware Diagnostics (Run Me)
-action=Run Xflash Laptop Diagnostics
-shell\run=Run Xflash Diagnostics
+open=auto-scan.bat
+label=Xflash Hardware Diagnostics (Portable USB)
+action=Run Xflash Auto-Scan (Full Check + Buyer Direction)
+shell\auto=Auto-Scan Laptop Now (USB Zero-Trace)
+shell\auto\command=auto-scan.bat
+shell\run=Launch Xflash Web Dashboard
 shell\run\command=start-xflash.bat
+shell\tui=Launch Xflash Terminal UI
+shell\tui\command=start-xflash.bat tui --portable
