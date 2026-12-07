@@ -234,6 +234,80 @@ class WindowsCollectorTests(unittest.TestCase):
         self.assertEqual(bat_bay.status.value, "pass")
         self.assertEqual(ssd_bay.status.value, "pass")
 
+    def test_windows_10_acpi_battery_fallback_and_normalized_probe(self):
+        def mock_win10_exec(args, timeout):
+            cmd = " ".join(args)
+            if "Win32_Battery" in cmd:
+                # Win32_Battery omits DesignCapacity & FullChargeCapacity on many Win10 laptops
+                data = {"Name": "DELL Primary", "DeviceID": "BAT0", "DesignCapacity": None, "FullChargeCapacity": None, "EstimatedChargeRemaining": 82, "BatteryStatus": 1}
+            elif "BatteryStaticData" in cmd:
+                data = {"DesignedCapacity": 68000, "CycleCount": 240}
+            elif "BatteryFullChargedCapacity" in cmd:
+                data = {"FullChargedCapacity": 51000}
+            elif "BatteryCycleCount" in cmd:
+                data = {"CycleCount": 240}
+            elif "Win32_ComputerSystem" in cmd:
+                data = {"Manufacturer": "Dell Inc.", "Model": "Latitude 5420"}
+            elif "Win32_OperatingSystem" in cmd:
+                data = {"TotalVisibleMemorySize": 16777216, "Caption": "Microsoft Windows 10 Pro", "Version": "10.0.19045", "BuildNumber": "19045", "OSArchitecture": "64-bit", "InstallDate": "20220315101500.000000+000"}
+            elif "firmware_type" in cmd:
+                data = {"Firmware": "UEFI", "Part": "GPT"}
+            elif "Win32_DiskDrive" in cmd:
+                data = [{"Model": "KIOXIA NVMe 512GB", "Size": 512110190592, "InterfaceType": "NVMe", "DeviceID": "\\\\.\\PHYSICALDRIVE0"}]
+            elif "Win32_NetworkAdapter" in cmd:
+                data = [{"Name": "Intel Wi-Fi 6 AX201", "NetConnectionStatus": 2}]
+            elif "Win32_VideoController" in cmd:
+                data = {"Name": "Intel Iris Xe Graphics", "CurrentHorizontalResolution": 1920, "CurrentVerticalResolution": 1080, "CurrentRefreshRate": 60}
+            else:
+                data = {}
+            return CommandResult(args=args, returncode=0, stdout=json.dumps(data), stderr="", duration_seconds=0.01)
+
+        collector = WindowsCollector(executor=mock_win10_exec)
+        bat = collector.collect_battery()
+        self.assertIsNotNone(bat)
+        self.assertEqual(bat["design_capacity_mwh"], 68000)
+        self.assertEqual(bat["full_charge_capacity_mwh"], 51000)
+        self.assertEqual(bat["health_pct"], 75.0)
+        self.assertEqual(bat["cycle_count"], 240)
+
+        specs = collector.probe_host_specs()
+        self.assertEqual(specs["system"]["model"], "Latitude 5420")
+        self.assertEqual(specs["memory"]["total_gib"], 16.0)
+        self.assertIn("adapters", specs["network"])
+        self.assertEqual(specs["network"]["adapters"][0]["type"], "Wi-Fi")
+        self.assertIn("19045", specs["system_extended"]["os_version"])
+        self.assertFalse(specs["system_extended"]["is_recent_wipe"])
+        self.assertEqual(specs["storage"]["devices"][0]["self_test_status"], "unverified")
+        self.assertIsNone(specs["storage"]["devices"][0]["available_spare"])
+
+    def test_windows_11_24h2_recent_wipe_and_snapshot_metadata(self):
+        from datetime import datetime, timezone
+
+        recent_iso = datetime.now(timezone.utc).isoformat()
+
+        def mock_win11_exec(args, timeout):
+            cmd = " ".join(args)
+            if "Win32_OperatingSystem" in cmd:
+                data = {"TotalVisibleMemorySize": 33554432, "Caption": "Microsoft Windows 11 Home", "Version": "10.0.26100", "BuildNumber": "26100", "OSArchitecture": "64-bit", "InstallDate": recent_iso}
+            elif "firmware_type" in cmd:
+                data = {"Firmware": "UEFI", "Part": "GPT"}
+            elif "Win32_ComputerSystem" in cmd:
+                data = {"Manufacturer": "LENOVO", "Model": "ThinkPad T14 Gen 4"}
+            elif "Win32_VideoController" in cmd:
+                data = {"Name": "AMD Radeon Graphics", "CurrentHorizontalResolution": None, "CurrentVerticalResolution": None, "CurrentRefreshRate": None}
+            else:
+                data = {}
+            return CommandResult(args=args, returncode=0, stdout=json.dumps(data), stderr="", duration_seconds=0.01)
+
+        collector = WindowsCollector(executor=mock_win11_exec)
+        snap = collector.collect_snapshot()
+        self.assertTrue(snap["inspection"]["id"].startswith("WIN-COLLECT-"))
+        self.assertIn("fans", snap)
+        self.assertTrue(snap["system_extended"]["is_recent_wipe"])
+        self.assertEqual(snap["system_extended"]["boot_firmware"], "UEFI")
+        self.assertEqual(snap["system_extended"]["partition_table"], "GPT")
+        self.assertEqual(snap["display"]["resolution"], "Unknown")
+
 
 if __name__ == "__main__":
     unittest.main()

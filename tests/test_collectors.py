@@ -299,6 +299,46 @@ class LinuxCollectorFixtureTests(unittest.TestCase):
         self.assertEqual(report["coverage"]["battery_capacity"], "warning")  # 43200 / 54000 = 80% (20% degradation)
         self.assertIn(report["coverage"]["memory_capacity_claim"], ("passed", "warning"))
 
+    def test_major_linux_distros_os_release_and_install_logs(self):
+        """Verify OS release, install log heuristics, and BIOS/UEFI detection across major Linux distros."""
+        distros = [
+            ("Ubuntu", "24.04", "ubuntu", "Ubuntu 24.04.1 LTS", "dpkg.log", None, True),
+            ("Fedora Linux", "41", "fedora", "Fedora Linux 41 (Workstation Edition)", "dnf5.log", None, True),
+            ("Arch Linux", "rolling", "arch", "Arch Linux", "pacman.log", "[2024-01-15T10:20:30+0000] [PACMAN] Running 'pacman -Syu'\n", True),
+            ("openSUSE Tumbleweed", "20260101", "opensuse-tumbleweed", "openSUSE Tumbleweed", "zypp/history", None, False),
+            ("Alpine Linux", "3.20", "alpine", "Alpine Linux v3.20", "apk.log", None, False),
+        ]
+        for idx, (name, ver, os_id, pretty, log_rel, log_text, is_uefi) in enumerate(distros):
+            with self.subTest(distro=os_id):
+                sub_root = self.root / f"distro_{idx}"
+                sysfs_d = sub_root / "sys"
+                proc_d = sub_root / "proc"
+                etc_d = sub_root / "etc"
+                log_d = sub_root / "var" / "log"
+                sysfs_d.mkdir(parents=True)
+                proc_d.mkdir(parents=True)
+                etc_d.mkdir(parents=True)
+                log_d.mkdir(parents=True)
+                (proc_d / "version").write_text("Linux version 6.8.0-generic\n", encoding="utf-8")
+                (proc_d / "mounts").write_text("/dev/nvme0n1p2 / ext4 rw,relatime 0 0\n", encoding="utf-8")
+                (etc_d / "os-release").write_text(
+                    f'NAME="{name}"\nVERSION_ID="{ver}"\nID={os_id}\nPRETTY_NAME="{pretty}"\n',
+                    encoding="utf-8",
+                )
+                if is_uefi:
+                    (sysfs_d / "firmware" / "efi").mkdir(parents=True)
+                log_file = log_d / log_rel
+                log_file.parent.mkdir(parents=True, exist_ok=True)
+                log_file.write_text(log_text or "installed\n", encoding="utf-8")
+
+                col = LinuxCollector(sysfs_root=sysfs_d, proc_root=proc_d, etc_root=etc_d, log_root=log_d)
+                ext = col.collect_system_extended()
+                self.assertEqual(ext["os_id"], os_id)
+                self.assertEqual(ext["os_pretty_name"], pretty)
+                self.assertEqual(ext["boot_firmware"], "UEFI" if is_uefi else "BIOS/MBR")
+                self.assertEqual(ext["root_fs_type"], "ext4")
+                self.assertEqual(ext["os_install_source"], log_file.name)
+
 
 if __name__ == "__main__":
     unittest.main()

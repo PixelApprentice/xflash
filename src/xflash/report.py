@@ -5,12 +5,15 @@ import html
 import json
 from typing import Any
 
+from .presentation import redact_sensitive
+
 
 def to_json(report: dict[str, Any]) -> str:
-    return json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    return json.dumps(redact_sensitive(report), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
 def to_html(report: dict[str, Any]) -> str:
+    report = redact_sensitive(report)
     def esc(value: Any) -> str:
         return html.escape(str(value), quote=True)
 

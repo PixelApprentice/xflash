@@ -738,7 +738,12 @@ def _default_commands(app: App) -> None:
         return _go
 
     def c_serve(a, args):
-        a.msg = f"dashboard at {a.backend.serve()}"
+        open_browser = "open" in args or "--open" in args
+        try:
+            url = a.backend.serve(session=a.session, lens=a.lens, open_browser=open_browser)
+        except TypeError:
+            url = a.backend.serve()
+        a.msg = f"dashboard at {url}"
 
     def c_diff(a, args):
         pair = args[:2] if len(args) >= 2 else [r.id for r in a.history[:2]]

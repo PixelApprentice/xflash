@@ -186,7 +186,7 @@ class AppIntegrationTests(unittest.TestCase):
             os.chdir(d)
             try:
                 app.run_command("export json")
-                self.assertTrue(os.path.exists(os.path.join("aegis_reports", "XPS13-2026-11-15.json")))
+                self.assertTrue(os.path.exists(os.path.join("xflash_reports", "XPS13-2026-11-15.json")))
             finally:
                 os.chdir(cwd)
 

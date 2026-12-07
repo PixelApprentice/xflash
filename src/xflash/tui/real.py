@@ -13,12 +13,13 @@ import contextlib
 import io
 import json
 import platform
-import re
 import socket
 import threading
 import time
+import webbrowser
 from pathlib import Path
 from typing import Callable, Optional
+from urllib.parse import quote
 
 from .adapter import to_session
 from .backend import Backend, CheckUpdate, NotSupported, ScanFinished, ScanOptions, ScanStarted
@@ -150,9 +151,10 @@ class RealBackend(Backend):
         n = report.get("finding_count", len(report.get("findings") or [])) if isinstance(report, dict) else 0
         emit(CheckUpdate(1, Status.PASS, time.monotonic() - t1, f"{n} finding{'s' if n != 1 else ''}"))
         session = to_session(snapshot, report)
-        if self.portable:                                  # same rule as `xflash scan --portable`
+        server_alive = bool(self._server and self._server.is_alive())
+        if self.portable or server_alive:                 # persist in portable mode or when live dashboard is active
             try:
-                _save_db(snapshot, report, True)
+                _save_db(snapshot, report, self.portable)
             except Exception:  # noqa: BLE001 - persistence is best effort, as in the CLI
                 pass
         emit(ScanFinished(session))
@@ -185,7 +187,11 @@ class RealBackend(Backend):
     def export(self, session: Session, fmt: str, path: Optional[str]) -> str:
         if not (isinstance(session.raw, tuple) and len(session.raw) == 2):
             raise NotSupported("this session has no report to export")
-        out = Path(path) if path else Path("aegis_reports") / (re.sub(r"[^\w.-]+", "_", session.id) + "." + fmt)
+        from ..db import get_reports_dir
+        from ..presentation import sanitize_session_id
+        safe_id = sanitize_session_id(session.id, fallback="session")
+        base_dir = get_reports_dir(portable=True) if self.portable else Path("xflash_reports")
+        out = Path(path) if path else base_dir / f"{safe_id}.{fmt}"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(_render_report(session.raw[1], fmt), encoding="utf-8")
         return str(out)
@@ -195,13 +201,42 @@ class RealBackend(Backend):
             raise NotSupported("this session has no report to save")
         return _save_db(session.raw[0], session.raw[1], self.portable)
 
-    def serve(self, host: str = "127.0.0.1", port: int = 8080) -> str:
-        if self._server and self._server.is_alive():
-            return f"http://{host}:{port}"
-        with socket.socket() as s:                         # fail fast with a clear message if the port is taken
-            if s.connect_ex((host, port)) == 0:
-                raise OSError(f"port {port} is already in use")
-        self._server = threading.Thread(target=_run_server, args=(host, port, self.portable), daemon=True,
-                                        name="xflash-dashboard")
-        self._server.start()
-        return f"http://{host}:{port}"
+    def serve(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 8080,
+        session: Optional[Session] = None,
+        lens: Optional[str] = None,
+        open_browser: bool = False,
+    ) -> str:
+        # Persist active TUI session before handoff so the web UI opens directly into it.
+        if session is not None and isinstance(session.raw, tuple) and len(session.raw) == 2:
+            try:
+                _save_db(session.raw[0], session.raw[1], self.portable)
+            except Exception:  # noqa: BLE001
+                pass
+
+        base_url = f"http://{host}:{port}"
+        if not (self._server and self._server.is_alive()):
+            with socket.socket() as s:                     # fail fast with a clear message if the port is taken
+                if s.connect_ex((host, port)) == 0:
+                    raise OSError(f"port {port} is already in use")
+            self._server = threading.Thread(
+                target=_run_server,
+                args=(host, port, self.portable),
+                daemon=True,
+                name="xflash-dashboard",
+            )
+            self._server.start()
+
+        params = []
+        if session is not None and session.id:
+            params.append(f"session={quote(session.id)}")
+        if lens in ("expert", "pixel", "buyer"):
+            mapped_lens = "buyer" if lens == "pixel" else lens
+            params.append(f"lens={mapped_lens}")
+
+        url = f"{base_url}/?{'&'.join(params)}" if params else base_url
+        if open_browser:
+            threading.Thread(target=lambda: (time.sleep(0.35), webbrowser.open(url)), daemon=True).start()
+        return url

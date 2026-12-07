@@ -17,9 +17,10 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+from ..presentation import SENSITIVE_KEY_PATTERN, finding_buyer_impact, verdict_summary
 from .model import (Bars, Bay, Card, Finding, Hero, KV, Page, Session, Status)
 
-_REDACT = re.compile(r"serial|uuid|host_?name|wwn|imei|(^|_)mac(_addr(ess)?)?($|_)", re.I)
+_REDACT = SENSITIVE_KEY_PATTERN
 
 # which findings / coverage entries belong to which bay (substring match on component + rule_id / check name)
 BAY_KEYS = {
@@ -148,42 +149,19 @@ def _role_for_pct(pct: float) -> str:
 
 # ───────────────────────── buyer-impact text (same wording as cli_ui)
 def _impact(component: str, rule_id: str) -> tuple:
-    comp, rid = component.lower(), rule_id.lower()
-    if "battery" in comp or "battery" in rid:
-        return ("Reduced runtime away from AC power; replacement battery cost may range from $40–$100.",
-                "Test drain speed under load. Request a battery replacement credit or discount from seller.")
-    if "storage" in comp or "nvme" in rid or "media_error" in rid:
-        return ("Drive sector instability or capacity shortfall limits usable storage and risks data corruption.",
-                "Back up critical data immediately; negotiate price down by the cost of a replacement NVMe SSD.")
-    if "memory" in comp or "ram" in rid:
-        return ("Installed RAM is lower than advertised, reducing multitasking capabilities.",
-                "Verify whether RAM is soldered or socketed; request seller supply missing SODIMM module or discount.")
-    if "cpu" in comp or "thermal" in rid:
-        return ("Processor frequency or thermal throttling may constrain peak sustained performance.",
-                "Inspect fan exhaust for dust blockages and verify thermal paste condition.")
-    return ("Component behavior diverges from factory baseline or seller claims.",
-            "Inspect component in Advanced Mode telemetry before completing purchase.")
+    return finding_buyer_impact(component, rule_id)
 
 
 def _verdict(report: dict) -> tuple:
     """Same states and wording as cli_ui.format_terminal_report (a test compares them)."""
-    state = str(report.get("risk_state") or "inconclusive").lower()
-    n = report.get("finding_count", len(_l(report.get("findings"))))
-    n = n if isinstance(n, int) else 0
-    if state in _PASSISH:
-        return (Status.PASS, "PASSED — LOW RISK",
-                "Observed hardware telemetry aligns with expectations. No critical faults identified.")
-    if state in ("review", "warning"):
-        return (Status.WARN, f"REVIEW DISCREPANCIES ({n} Finding{'s' if n != 1 else ''})",
-                f"{n} spec discrepancy or wear issue detected. Inspect findings below for negotiation leverage.")
-    if state in ("high", "high_risk"):
-        return (Status.FAIL, f"MATERIAL ANOMALIES DETECTED ({n} Findings)",
-                "Significant hardware wear or specification shortfall detected. Caution advised.")
-    if state == "critical":
-        return (Status.FAIL, "CRITICAL HARDWARE FAULT",
-                "Severe hardware failure or component controller warning detected! Purchase discouraged.")
-    return (Status.UNSURE, "INCONCLUSIVE TELEMETRY",
-            "Insufficient measurements collected to certify hardware health.")
+    level_key, title, desc = verdict_summary(report)
+    status_map = {
+        "pass": Status.PASS,
+        "warn": Status.WARN,
+        "fail": Status.FAIL,
+        "unsure": Status.UNSURE,
+    }
+    return (status_map.get(level_key, Status.UNSURE), title, desc)
 
 
 # ───────────────────────── per-subsystem readers

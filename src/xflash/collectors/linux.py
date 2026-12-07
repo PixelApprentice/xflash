@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import re
+import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -119,9 +120,13 @@ class LinuxCollector:
         self,
         sysfs_root: str | Path = "/sys",
         proc_root: str | Path = "/proc",
+        etc_root: str | Path = "/etc",
+        log_root: str | Path = "/var/log",
     ) -> None:
         self.sysfs = Path(sysfs_root)
         self.proc = Path(proc_root)
+        self.etc = Path(etc_root)
+        self.log_root = Path(log_root)
 
     def collect_battery(self) -> dict[str, Any] | None:
         """Collect battery metrics from Linux sysfs power_supply subsystem."""
@@ -246,12 +251,14 @@ class LinuxCollector:
             try:
                 for entry in sorted(block_dir.iterdir()):
                     name = entry.name
-                    # Filter virtual, loop, ram, and zram devices
+                    # Filter virtual, loop, ram, zram, nbd, and optical sr devices
                     if (
                         name.startswith("loop")
                         or name.startswith("ram")
                         or name.startswith("zram")
                         or name.startswith("dm-")
+                        or name.startswith("nbd")
+                        or name.startswith("sr")
                     ):
                         continue
 
@@ -263,7 +270,7 @@ class LinuxCollector:
 
                     dev_path = f"/dev/{name}"
                     model = _read_str(entry / "device" / "model") or name
-                    protocol = "nvme" if name.startswith("nvme") else "ata"
+                    protocol = "nvme" if name.startswith("nvme") else ("mmc" if name.startswith("mmcblk") else "ata")
 
                     dev_entry: dict[str, Any] = {
                         "model": model,
@@ -286,11 +293,13 @@ class LinuxCollector:
                         except json.JSONDecodeError:
                             pass
                     elif protocol == "nvme" and os.name == "posix":
-                        # Fallback to nvme-cli if smartctl is not available
+                        # Fallback to nvme-cli if smartctl is not available (supports nvme-cli v2 & v1 unprivileged first)
                         nvme_res = safe_exec(["nvme", "log", "smart", dev_path, "-o", "json"], timeout_seconds=3.0)
                         if nvme_res.returncode != 0 or not nvme_res.stdout:
+                            nvme_res = safe_exec(["nvme", "smart-log", dev_path, "-o", "json"], timeout_seconds=3.0)
+                        if nvme_res.returncode != 0 or not nvme_res.stdout:
                             nvme_res = safe_exec(["sudo", "-n", "nvme", "log", "smart", dev_path, "-o", "json"], timeout_seconds=3.0)
-                        if (nvme_res.returncode != 0 or not nvme_res.stdout):
+                        if nvme_res.returncode != 0 or not nvme_res.stdout:
                             nvme_res = safe_exec(["sudo", "-n", "nvme", "smart-log", dev_path, "-o", "json"], timeout_seconds=3.0)
 
                         if nvme_res.returncode == 0 and nvme_res.stdout:
@@ -725,7 +734,7 @@ class LinuxCollector:
         # --- OS Release ---
         os_release: dict[str, str] = {}
         try:
-            release_path = Path("/etc/os-release")
+            release_path = self.etc / "os-release"
             if release_path.is_file():
                 for line in release_path.read_text(encoding="utf-8").splitlines():
                     if "=" in line:
@@ -746,7 +755,7 @@ class LinuxCollector:
             result["kernel_version"] = platform.release()
 
         # --- Boot Firmware: UEFI vs BIOS/MBR ---
-        efi_path = Path("/sys/firmware/efi")
+        efi_path = self.sysfs / "firmware" / "efi"
         result["boot_firmware"] = "UEFI" if efi_path.is_dir() else "BIOS/MBR"
 
         # --- Root Filesystem Type ---
@@ -825,7 +834,7 @@ class LinuxCollector:
         install_dt = None
         install_source = None
         # 1. Arch/Manjaro pacman.log
-        pacman_log = Path("/var/log/pacman.log")
+        pacman_log = self.log_root / "pacman.log"
         if pacman_log.is_file():
             try:
                 with open(pacman_log, "r", encoding="utf-8", errors="ignore") as f:
@@ -837,14 +846,17 @@ class LinuxCollector:
             except Exception:
                 pass
 
-        # 2. Debian/Ubuntu /var/log/installer/syslog or dpkg.log
+        # 2. Debian/Ubuntu, Fedora 41+ dnf5, RHEL anaconda, openSUSE zypp, Alpine apk, Gentoo emerge
         if not install_dt:
             for log_p in [
-                Path("/var/log/installer/syslog"),
-                Path("/var/log/dpkg.log"),
-                Path("/var/log/anaconda/anaconda.log"),  # Fedora/RHEL
-                Path("/var/log/dnf.log"),               # Fedora/CentOS
-                Path("/var/log/zypp/history"),          # openSUSE
+                self.log_root / "installer" / "syslog",
+                self.log_root / "dpkg.log",
+                self.log_root / "anaconda" / "anaconda.log",
+                self.log_root / "dnf5.log",
+                self.log_root / "dnf.log",
+                self.log_root / "zypp" / "history",
+                self.log_root / "apk.log",
+                self.log_root / "emerge.log",
             ]:
                 if log_p.is_file():
                     try:
@@ -857,7 +869,7 @@ class LinuxCollector:
 
         # 3. Fallback to /etc/machine-id
         if not install_dt:
-            machine_id_path = Path("/etc/machine-id")
+            machine_id_path = self.etc / "machine-id"
             if machine_id_path.is_file():
                 try:
                     mtime = machine_id_path.stat().st_mtime
@@ -1065,12 +1077,12 @@ class LinuxCollector:
             except Exception:
                 return default
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc)
         return {
             "schema_version": "1.0",
             "inspection": {
-                "id": f"LINUX-COLLECT-{int(datetime.now(timezone.utc).timestamp())}",
-                "collected_at": now,
+                "id": f"LINUX-COLLECT-{int(now.timestamp())}-{secrets.token_hex(2)}",
+                "collected_at": now.isoformat(),
             },
             "system": _safe_res(f_sys, {"vendor": "Unknown", "model": "Unknown Linux Host"}),
             "cpu": _safe_res(f_cpu, {"model": "Unknown CPU", "cores": 1, "threads": 1}),

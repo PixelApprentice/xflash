@@ -10,6 +10,8 @@ import re
 import sys
 from typing import Any
 
+from .presentation import finding_buyer_impact, redact_sensitive, verdict_summary
+
 
 def _supports_color() -> bool:
     """Return True if the current stdout environment supports ANSI colors."""
@@ -72,24 +74,16 @@ def format_terminal_report(snapshot: dict[str, Any], report: dict[str, Any], use
     lines.append("")
 
     # 2. Overall Verdict Banner
-    risk_state = (report.get("risk_state") or "inconclusive").lower()
-    finding_count = report.get("finding_count", 0)
-
-    if risk_state in ("pass", "no_detected_anomaly_in_evaluated_checks"):
-        badge = c(Ansi.BOLD + Ansi.BRIGHT_GREEN, "✔ VERDICT: PASSED — LOW RISK")
-        verdict_desc = "Observed hardware telemetry aligns with expectations. No critical faults identified."
-    elif risk_state in ("review", "warning"):
-        badge = c(Ansi.BOLD + Ansi.BRIGHT_YELLOW, f"⚠ VERDICT: REVIEW DISCREPANCIES ({finding_count} Finding{'s' if finding_count != 1 else ''})")
-        verdict_desc = f"{finding_count} spec discrepancy or wear issue detected. Inspect findings below for negotiation leverage."
-    elif risk_state in ("high", "high_risk"):
-        badge = c(Ansi.BOLD + Ansi.BRIGHT_RED, f"✖ VERDICT: MATERIAL ANOMALIES DETECTED ({finding_count} Findings)")
-        verdict_desc = "Significant hardware wear or specification shortfall detected. Caution advised."
-    elif risk_state == "critical":
-        badge = c(Ansi.BOLD + Ansi.RED, "⛔ VERDICT: CRITICAL HARDWARE FAULT")
-        verdict_desc = "Severe hardware failure or component controller warning detected! Purchase discouraged."
+    level_key, verdict_headline, verdict_desc = verdict_summary(report)
+    if level_key == "pass":
+        badge = c(Ansi.BOLD + Ansi.BRIGHT_GREEN, f"✔ VERDICT: {verdict_headline}")
+    elif level_key == "warn":
+        badge = c(Ansi.BOLD + Ansi.BRIGHT_YELLOW, f"⚠ VERDICT: {verdict_headline}")
+    elif level_key == "fail":
+        is_crit = (report.get("risk_state") or "").lower() == "critical"
+        badge = c(Ansi.BOLD + (Ansi.RED if is_crit else Ansi.BRIGHT_RED), f"{'⛔' if is_crit else '✖'} VERDICT: {verdict_headline}")
     else:
-        badge = c(Ansi.BOLD + Ansi.YELLOW, "⁇ VERDICT: INCONCLUSIVE TELEMETRY")
-        verdict_desc = "Insufficient measurements collected to certify hardware health."
+        badge = c(Ansi.BOLD + Ansi.YELLOW, f"⁇ VERDICT: {verdict_headline}")
 
     lines.append(f"  {badge}")
     lines.append(f"  {c(Ansi.DIM, verdict_desc)}")
@@ -251,30 +245,11 @@ def format_terminal_report(snapshot: dict[str, Any], report: dict[str, Any], use
             explanation = f.get("details") or f.get("explanation") or "Discrepancy noted."
             rule_action = f.get("action")
 
-            # Construct 3-part finding tiers
-            # Tier 1: What's Wrong
             tier1 = explanation
-
-            # Tier 2: Why It Matters (Buyer Impact)
-            if "battery" in component.lower() or "battery" in rule_id.lower():
-                tier2 = "Reduced runtime away from AC power; replacement battery cost may range from $40–$100."
-                fallback_tier3 = "Test drain speed under load. Request a battery replacement credit or discount from seller."
-            elif "storage" in component.lower() or "nvme" in rule_id.lower() or "media_error" in rule_id.lower():
-                tier2 = "Drive sector instability or capacity shortfall limits usable storage and risks data corruption."
-                fallback_tier3 = "Back up critical data immediately; negotiate price down by the cost of a replacement NVMe SSD."
-            elif "memory" in component.lower() or "ram" in rule_id.lower():
-                tier2 = "Installed RAM is lower than advertised, reducing multitasking capabilities."
-                fallback_tier3 = "Verify whether RAM is soldered or socketed; request seller supply missing SODIMM module or discount."
-            elif "cpu" in component.lower() or "thermal" in rule_id.lower():
-                tier2 = "Processor frequency or thermal throttling may constrain peak sustained performance."
-                fallback_tier3 = "Inspect fan exhaust for dust blockages and verify thermal paste condition."
-            else:
-                tier2 = "Component behavior diverges from factory baseline or seller claims."
-                fallback_tier3 = "Inspect component in Advanced Mode telemetry before completing purchase."
-
+            tier2, fallback_tier3 = finding_buyer_impact(component, rule_id)
             tier3 = rule_action or fallback_tier3
 
-            evidence = f.get("evidence") or {}
+            evidence = redact_sensitive(f.get("evidence") or {})
             ev_pairs = [f"{k}={v}" for k, v in list(evidence.items())[:3]]
             ev_str = ", ".join(ev_pairs) if ev_pairs else "rule_check"
 
