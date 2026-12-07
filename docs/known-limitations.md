@@ -55,3 +55,4 @@ As of this starter pack:
 - TUI (`xflash tui`), CLI (`xflash scan`), clean wheel/sdist packaging, npm bridge (`@pixelapprentice/xflash`), Linux PyInstaller single-file binary, and portable USB zip bundling are verified on Linux (`x86_64`).
 - Windows executable packaging (`release-binaries.yml`) and Windows CI checks (`tests.yml` `windows-latest`) are configured in `.github/workflows/` and rely on GitHub Actions runners (not executed on physical Windows hardware in this workspace).
 - `RealBackend.diff` and `RealBackend.tool` remain unimplemented in the TUI (`NotSupported`); use `:export` or `:serve` when needed, noting the web dashboard remains experimental.
+- SQLite persistence uses a unified single `sessions` table (`src/xflash/db.py`); legacy 5-table databases are migrated automatically on open, and legacy `start-aegis.bat` / `start-aegis.manifest` launchers have been retired in favor of `start-xflash.bat` and `run-portable.sh`.

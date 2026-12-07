@@ -43,3 +43,17 @@
 - Maximum execution timeout (5.0s per command) and buffer cap.
 - Graceful handling of unprivileged execution (document what fields require root rather than silently failing).
 - Strictly read-only commands; no destructive disk commands, repair commands, or firmware updates.
+
+## ADR-0007 — Single-table SQLite persistence (`sessions`)
+
+**Status:** Accepted (`3.1.0`).  
+**Decision:** Collapse SQLite persistence in `src/xflash/db.py` from five normalized tables (`sessions`, `claims`, `findings`, `coverage`, `manual_checks`) into a single `sessions` table that holds `snapshot_json`, `report_json`, and `manual_checks_json` alongside indexed summary columns, with automatic migration from legacy five-table databases.  
+**Reason:** Every session read (`Database.get_session()`) previously executed five queries and duplicated JSON payloads already stored in `sessions.snapshot_json` and `sessions.report_json`. Single-table persistence eliminates redundant write amplification, simplifies schema lifecycle on portable USB drives, and reduces DB round-trips without changing the public `Database` API.  
+**Consequences:** Pure analysis continues to serialize via JSON; category filtering operates in Python on deserialized session payloads. Any future multi-user query index should be evaluated against offline JSON size budgets before re-splitting tables.
+
+## ADR-0008 — Zero-dependency AST hygiene gate & Windows/Linux OS scope
+
+**Status:** Accepted (`3.1.0`).  
+**Decision:** Keep runtime dependencies at zero in `pyproject.toml` (`dependencies = []`), exclude macOS from CI/release targets in favor of hardened Windows and Linux TUI/collector support, and enforce code hygiene via stdlib-only `tools/check_hygiene.py` (with `[tool.ruff]` settings in `pyproject.toml` for developers using Ruff/Vulture/deptry/deadcode locally).  
+**Reason:** Portable buyer USB sticks and fresh CI environments benefit from zero third-party install requirements, single-entry launcher delegation (`xflash` -> `run.py`), and dead-import/stale-artifact checks that run identically with stock Python 3.10+.  
+**Consequences:** Developers may optionally run `ruff`, `vulture`, `deptry`, or `deadcode` locally for deeper lint/dead-symbol analysis while CI remains air-gap friendly.

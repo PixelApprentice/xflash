@@ -29,8 +29,8 @@ USB_FLASH_DRIVE/
 ├── xflash.desktop              # Desktop application shortcut for Linux file managers
 ├── autorun.inf                 # Windows Explorer drive branding & AutoPlay prompt
 ├── autorun.sh                  # GNOME/XFCE removable media auto-prompt
-├── aegis_data/                 # Local SQLite database (written strictly to USB)
-└── aegis_reports/              # Generated HTML & PDF certificates (written strictly to USB)
+├── xflash_data/                # Local single-table SQLite database (written strictly to USB)
+└── xflash_reports/             # Generated HTML & JSON reports (written strictly to USB)
 ```
 
 ---
@@ -92,7 +92,7 @@ If you prefer testing directly in the terminal without opening a browser:
 ./xflash scan --claim-ram 16 --claim-storage 512 --claim-model "ThinkPad T14"
 
 # 3. Export an offline HTML report to the USB drive:
-./xflash scan --claim-ram 16 --export-html aegis_reports/shop-inspection.html
+./xflash scan --claim-ram 16 --export-html xflash_reports/shop-inspection.html
 ```
 
 ---

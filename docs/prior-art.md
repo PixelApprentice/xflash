@@ -100,6 +100,17 @@ The public docs reviewed for HWCheck, hw-probe, HardInfo2, and LibreHardwareMoni
 
 Before committing to a new boot image, run a small, documented comparison of HWCheck with this prototype and decide whether upstreaming is more effective. Keep a separate implementation only if we can show one or more of: a materially different license/product goal, a schema/collector architecture that is impractical to upstream, a distinct supported platform requirement, or a concrete correctness/safety gap demonstrated by reproducible tests.
 
+## Code hygiene and dependency-audit tools (reviewed 2026-12-07)
+
+To slim dependencies, prune dead imports/variables, and enforce stdlib-only runtime packaging without bundling heavy third-party dev tooling into offline USB kits, the following external tools were evaluated:
+
+- **Ruff** (`astral-sh`, MIT License, [docs.astral.sh/ruff](https://docs.astral.sh/ruff/), retrieved 2026-12-07): Fast Rust-based Python linter covering unused imports (`F401`), unused locals (`F841`), and formatting; `[tool.ruff]` settings are configured in `pyproject.toml` for optional local runs (`ruff check .`).
+- **Vulture** (`jendrikseipp`, MIT License, [github.com/jendrikseipp/vulture](https://github.com/jendrikseipp/vulture), retrieved 2026-12-07): Static AST analyzer for unused functions, classes, and variables (`min_confidence`); useful locally for manual pruning alongside careful filtering of intentional collector/TUI protocol methods.
+- **deptry** (`osprey-oss`, MIT License, [deptry.com](https://deptry.com/), retrieved 2026-12-07): Audits declared vs. imported dependencies across `pyproject.toml`; confirms zero undeclared or unused third-party runtime dependencies.
+- **deadcode** (`albertas`, GNU AGPL v3.0 License, [github.com/albertas/deadcode](https://github.com/albertas/deadcode), retrieved 2026-12-07): Scope-tracking dead-code finder; evaluated for conceptual patterns only (AGPL-3.0, never bundled or redistributed with this MIT project).
+
+Because offline CI and buyer USB distributions require zero external packages (`dependencies = []`), `tools/check_hygiene.py` implements a self-contained stdlib AST audit in CI and tests (`test_distribution.py`) covering unused imports, unused locals, stdlib-only runtime imports in `src/xflash/`, and stale root clutter, while developers remain free to run `ruff`, `vulture`, or `deptry` locally.
+
 ## Sources for current OS lifecycle
 
 - Microsoft Windows support lifecycle: https://www.microsoft.com/en-us/windows/end-of-support

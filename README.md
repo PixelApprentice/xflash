@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PixelApprentice/xflash/actions"><img src="https://img.shields.io/badge/tests-225%20passed-success?style=flat-square" alt="Tests"></a>
+  <a href="https://github.com/PixelApprentice/xflash/actions"><img src="https://img.shields.io/badge/tests-227%20passed-success?style=flat-square" alt="Tests"></a>
   <a href="https://github.com/PixelApprentice/xflash/releases"><img src="https://img.shields.io/badge/version-3.1.0-blue?style=flat-square" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"></a>
   <a href="https://python.org"><img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue?style=flat-square" alt="Python"></a>
@@ -25,7 +25,36 @@ Most existing diagnostic tools suffer from four critical flaws:
 3. **Walls of Numbers:** Traditional tools (HWiNFO, CPU-Z, AIDA64) present dense tables of raw numbers with zero actionable context for a buyer standing across a table from a seller.
 4. **Destructive or Invasive Testing:** Run unapproved write benchmarks, partition modifications, or aggressive stress tests that can destabilize or damage hardware during an inspection.
 
-**Xflash** is built from the ground up as the **honest second opinion for any used laptop**. It runs **100% offline**, operates from a **zero-trace USB stick**, executes strictly **read-only non-destructive tests**, and presents findings through a **Workshop-Bench interface** designed for buyers.
+**Xflash** is built from the ground up as the **honest second opinion for any used laptop**. It runs **100% offline** on **Windows and Linux**, operates from a **zero-trace USB stick**, executes strictly **read-only non-destructive tests**, and presents evidence-backed findings in a **dependency-free Terminal UI (`xflash tui`)** and CLI.
+
+---
+
+## 📸 Terminal UI Screenshots (`xflash tui`)
+
+> Rendered directly from synthetic inspection snapshots (`tests/tui_fixtures.py`, privacy-redacted `DEMO DATA`) across wide `130x36` Pixel Lens terminals and compact `80x24` TTY Expert Lens sessions.
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>Home Overview (Pixel Lens · 130x36)</strong><br>
+      <img src="docs/screenshots/tui-home-pixel.png" alt="Xflash TUI Home Screen in Pixel Lens">
+    </td>
+    <td width="50%">
+      <strong>Findings &amp; 3-Part Evidence Card (<code>r</code>)</strong><br>
+      <img src="docs/screenshots/tui-rules-pixel.png" alt="Xflash TUI Findings and 3-Part Evidence View">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>Battery Detail Bay (<code>1 BAT</code>)</strong><br>
+      <img src="docs/screenshots/tui-battery-pixel.png" alt="Xflash TUI Battery Detail View">
+    </td>
+    <td width="50%">
+      <strong>Responsive Compact Mode (Expert Lens · 80x24)</strong><br>
+      <img src="docs/screenshots/tui-compact-expert.png" alt="Xflash TUI Compact Responsive Expert View">
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -107,15 +136,14 @@ Carry Xflash on any standard USB drive and inspect laptops anywhere without inst
 USB_DRIVE/
 ├── xflash/                  # Xflash source engine
 ├── autorun.inf              # Windows AutoPlay launcher
-├── start-xflash.bat         # Windows one-click USB launcher
-├── start-aegis.bat          # Legacy Windows launcher compatibility
-├── run-portable.sh          # Linux executable USB launcher
-├── aegis_data/              # Local SQLite database (saved to USB)
-└── aegis_reports/           # Generated HTML & PDF certificates (saved to USB)
+├── start-xflash.bat         # Windows one-click USB launcher (TUI + CLI)
+├── run-portable.sh          # Linux executable USB launcher (TUI + CLI)
+├── xflash_data/             # Local single-table SQLite database (saved to USB)
+└── xflash_reports/          # Generated HTML & JSON reports (saved to USB)
 ```
 
-- **Windows:** Plug in USB and double-click `start-xflash.bat`. Automatically sets local environment and opens the dashboard at `http://127.0.0.1:8080`.
-- **Linux:** Plug in USB and run `./run-portable.sh`.
+- **Windows:** Plug in USB and double-click `start-xflash.bat` (or run `start-xflash.bat tui` / `start-xflash.bat scan` from Command Prompt / PowerShell).
+- **Linux:** Plug in USB and run `./run-portable.sh` (or `./run-portable.sh tui`).
 - **Zero Host Trace:** All SQLite databases, session records, and exported inspection certificates are stored on the USB stick. Nothing is written to the host laptop's internal disk.
 
 ---
@@ -245,7 +273,10 @@ Xflash maintains a strict test suite covering edge cases, invalid telemetry, and
 pip install -e ".[test]"
 playwright install chromium
 
-# Run all 216 Python unit, CLI, TUI, and E2E browser tests:
+# Run stdlib AST & zero-dependency hygiene audit:
+python3 tools/check_hygiene.py
+
+# Run all 218 Python unit, CLI, TUI, and E2E browser tests:
 .venv/bin/python -m unittest discover -s tests -v
 
 # Run all 9 Node.js npm bridge tests:
@@ -253,13 +284,12 @@ cd distribution/npm && npm test
 ```
 
 ### Coverage Highlights:
-- **`CLITests` (6 tests):** Terminal ANSI/ASCII report rendering, live and snapshot terminal execution (`xflash scan`), JSON/HTML report export formatting, clean vs discrepancy states.
-- **`BatteryTests` (9 tests):** Degradation thresholds, low-cycle discrepancies, zero full charge capacity (`critical`), negative/implausible cycles, above-design tolerances.
-- **`StorageTests` (8 tests):** Low-wear media errors, NVMe critical warning bitmask decoding, invalid negative counters, decimal GB vs. binary GiB alignment.
-- **`MemoryTests` (5 tests):** Material RAM shortfalls, hardware-reserved VRAM tolerance, zero-byte invalid memory handling.
-- **`DatabaseTests` (9 tests):** SQLite schema migrations, transaction safety, session persistence, manual check recording, cascade deletions, and zero-trace portable path routing.
-- **`LinuxCollectorFixtureTests` (20 tests):** Synthetic sysfs power supply parsing, charge-to-energy conversion, `/proc/meminfo` byte calculation, CPU topology, display DRM modes, thermal zone sensors, fan RPM detection, and safe execution timeouts.
-- **`UITestsPlaywright` (10 tests):** End-to-end headless Chromium browser tests validating Auto-Detect specs, Normal vs. Advanced mode toggling, sample analysis, health dials, claims matrix, evidence toggles, manual checklist, interactive tools suite (screen, audio, webcam, trackpad, keyboard), history view, and About modal.
+- **Interactive TUI (`test_tui`, `test_tui_adapter`, `test_tui_real` — 96 tests):** Pixel & Expert responsive rendering (`130x36` down to `80x24`), Windows VT / Linux PTY / `--plain` / `--ascii` fallback, ANSI navigation, 3-part finding cards, real snapshot reconciliation, and scan cancellation safety.
+- **CLI & Analysis Engine (`test_cli` 12 tests, `test_analysis` 28 tests):** Terminal ANSI/ASCII report rendering, `xflash scan`/`analyze`, HTML/JSON escaping, battery degradation, NVMe/SMART bitmasks, and RAM decimal/binary mismatch detection.
+- **Cross-Platform Collectors (`test_collectors` 24 tests, `test_collectors_windows` 11 tests):** Synthetic Linux sysfs/proc/DRM/hwmon fixtures, Windows PowerShell/CIM/WMI JSON fixtures, safe read-only subprocess timeouts, and missing/malformed handling.
+- **Single-Table SQLite DB (`test_db` — 10 tests):** Single `sessions` table schema, automatic legacy 5-table migration, resource-clean connections, cascade/delete semantics, and zero-trace portable path routing.
+- **Packaging & Hygiene (`test_distribution` — 4 tests):** Zero runtime third-party imports audit (`tools/check_hygiene.py`), clean wheel/sdist layout, and portable launcher checks.
+- **Experimental Web UI (`UITestsPlaywright` — 14 tests):** End-to-end headless Chromium browser tests covering sample analysis, claims reconciliation, manual checklist, interactive tools suite, and portable export.
 
 ---
 

@@ -17,13 +17,13 @@ The current repository implements only a pure analysis pipeline and report outpu
 
 - **CLI / local UI:** starts inspection sessions, guides the operator, displays warnings, and exports reports. UI is a client of the analysis API; it must not embed rules.
 - **Orchestrator:** runs selected collectors and tests, enforces timeout/privilege policies, records test state and timestamps.
-- **Platform adapters:** Windows PowerShell/CIM and supported native interfaces; Linux sysfs, udev, PCI inventory, smartmontools/nvme-cli; macOS system_profiler/IOKit and approved native APIs.
+- **Platform adapters:** Windows PowerShell/CIM/WMI and native interfaces; Linux sysfs, `/proc`, udev, DRM, smartmontools/nvme-cli. *(macOS is intentionally excluded from active targets.)*
 - **Tool adapters:** strict argument lists for `smartctl`, `nvme`, memory tests, sensor probes, and stress tools. Record tool version and exit status. Avoid shell-string execution.
 - **Normalization layer:** converts values to canonical units, preserves raw values, identifies unavailable/unsupported/permission-denied/parse-error states, and does not discard controller-specific attributes.
 - **Analysis engine:** pure functions over immutable-ish normalized snapshots; versioned thresholds and rule IDs; no IO or web access.
 - **Reference cache:** optional, signed/versioned files for manufacturer specs, OS support, and known-device profiles. Not required for core checks.
 - **Report generator:** HTML and JSON first; PDF can be browser/print or a later optional library. Reports state coverage, evidence, uncertainty, ruleset version, and limitations.
-- **Local store:** SQLite for sessions/history only if needed; JSON session files remain the portability/export format.
+- **Local store:** Single-table SQLite (`sessions`, storing snapshot, report, and manual checks JSON) for inspection history and portable USB persistence; standalone JSON session files remain the exchange/export format.
 
 ## Data flow
 
