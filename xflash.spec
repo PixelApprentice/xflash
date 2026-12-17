@@ -1,15 +1,19 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 
+from pathlib import Path
+
+root = Path(SPECPATH)
 a = Analysis(
-    ['/home/salahudin/Repos/Projects/Xflesh/run.py'],
-    pathex=['/home/salahudin/Repos/Projects/Xflesh/src'],
+    [str(root / "run.py")],
+    pathex=[str(root / "src")],
     binaries=[],
-    datas=[('/home/salahudin/Repos/Projects/Xflesh/src/xflash/web/static', 'xflash/web/static')],
+    datas=[(str(root / "src/xflash/web/static"), "xflash/web/static")],
     hiddenimports=[
         'xflash.tui.real',
         'xflash.tui.pscreens',
         'xflash.collectors.linux',
+        'xflash.collectors.macos',
         'xflash.collectors.windows',
     ],
     hookspath=[],

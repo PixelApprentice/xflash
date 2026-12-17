@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
 :: ============================================================================
 :: Xflash - Pre-Installed USB Auto-Scan Launcher (Windows 10 / 11)
 :: ============================================================================
@@ -9,7 +9,7 @@ setlocal enabledelayedexpansion
 :: ============================================================================
 
 cd /d "%~dp0"
-call "%~dp0start-xflash.bat" --auto %*
+call "%~dp0start-xflash.bat" auto %*
 set "SCAN_RC=%ERRORLEVEL%"
 echo.
 if "%~1"=="" pause

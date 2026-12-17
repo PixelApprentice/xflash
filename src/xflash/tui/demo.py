@@ -14,7 +14,7 @@ from .backend import (Backend, CheckUpdate, PulseSample, ScanFinished, ScanOptio
 from .model import (Bars, Bay, Chart, Finding, Grid, Hist, Keycaps, KV, Lines, Page, Session,
                     SessionRef, Status)
 
-P, W, F, C, O = Status.PASS, Status.WARN, Status.FAIL, Status.CLAIM, Status.OPEN
+P, W, F, C, OPEN = Status.PASS, Status.WARN, Status.FAIL, Status.CLAIM, Status.OPEN
 
 # name, final status, seconds, text, bay index
 CHECKS = [
@@ -47,7 +47,7 @@ def build_demo_session() -> Session:
         Bay("CPU", "44 °C", C, sub="i7-1165G7", plain="i7-1165G7 · 44 °C", target="thermal"),
         Bay("FAN", "2,100 rpm", P, spark=[2100, 2200, 2300, 2400, 2500, 2600, 2700, 2880],
             plain="2,100 rpm", target="thermal"),
-        Bay("DSP", "60 Hz · 10-bit", O, sub="BOE IPS", plain="60 Hz · 10-bit", target="display"),
+        Bay("DSP", "60 Hz · 10-bit", OPEN, sub="BOE IPS", plain="60 Hz · 10-bit", target="display"),
     ]
     findings = [
         Finding("BAT-01", "Capacity retention", W, "72.0 %", "threshold 80 %", "Battery capacity retention", [
@@ -70,7 +70,7 @@ def build_demo_session() -> Session:
         Finding("OS-01", "Install vs drive age", W, "128 d", "limit 30 d", "OS install age vs drive age", [
             KV("Evaluation", [("Metric", "days between install and drive first use"), ("Observed", "128 d"),
                               ("Limit", "30 d"), ("Result", "@warn")])]),
-        Finding("SCR-01", "Dead pixel test", O, "not run", "", "Dead pixel test", [
+        Finding("SCR-01", "Dead pixel test", OPEN, "not run", "", "Dead pixel test", [
             KV("Evaluation", [("Metric", "manual, 4 fills"), ("Observed", "not run"), ("Result", "@open")])]),
         Finding("STO-01", "Drive percentage used", P, "8 %", "limit 80 %", "Drive percentage used", [
             KV("Evaluation", [("Metric", "NVMe percentage used"), ("Observed", "8 %"),

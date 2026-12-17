@@ -16,6 +16,20 @@ if str(TOOLS_DIR) not in sys.path:
 
 
 class DistributionTests(unittest.TestCase):
+    def test_package_staging_excludes_old_builds_and_reports(self):
+        from package_release import stage_sources
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for filename in ("src/xflash/__init__.py", "src/xflash/web/static/index.html",
+                             "src/xflash/__pycache__/old.pyc", "build/lib/xflash/web/static/old.js",
+                             "src/xflash/inspections.sqlite3", "pyproject.toml", "MANIFEST.in", "LICENSE", "README.md"):
+                path = root / filename
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_text("synthetic")
+            stage_sources(root, root / "stage")
+            staged = {p.name for p in (root / "stage").rglob("*") if p.is_file()}
+            self.assertEqual(staged, {"__init__.py", "index.html", "pyproject.toml", "MANIFEST.in", "LICENSE", "README.md"})
+
     def test_usb_bundle_zip_unpacks_and_runs_offline(self):
         from prepare_offline_usb import bundle_usb_zip
 
@@ -46,7 +60,7 @@ class DistributionTests(unittest.TestCase):
                 timeout=15.0,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertIn("portable (zero-trace)", proc.stdout)
+            self.assertIn("portable (local files)", proc.stdout)
             self.assertIn("Keys", proc.stdout)
 
     def test_sync_npm_package_matches_pyproject_version(self):

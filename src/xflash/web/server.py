@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
+from .. import __version__
 from ..analysis import analyze_snapshot
 from ..benchmark import run_cpu_pulse
 from ..collectors import get_collector
@@ -25,6 +26,7 @@ from ..report import to_html, to_json
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_BODY_BYTES = 5 * 1024 * 1024  # 5 MiB request ceiling
 MAX_LISTING_CHARS = 50_000
+MAX_SSE_CLIENTS = 32
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 ALLOWED_MANUAL_STATUSES = frozenset({
     "passed",
@@ -49,7 +51,7 @@ SPA_CSP = (
 )
 LITE_CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; "
     "connect-src 'self'; "
@@ -59,6 +61,11 @@ LITE_CSP = (
 )
 
 
+class _XflashHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 class EventBroker:
     """Thread-safe pub/sub broker for Server-Sent Events (TUI <-> Web live sync)."""
 
@@ -66,9 +73,11 @@ class EventBroker:
         self._lock = threading.Lock()
         self._clients: list[queue.Queue[str]] = []
 
-    def subscribe(self) -> queue.Queue[str]:
+    def subscribe(self) -> queue.Queue[str] | None:
         q: queue.Queue[str] = queue.Queue(maxsize=64)
         with self._lock:
+            if len(self._clients) >= MAX_SSE_CLIENTS:
+                return None
             self._clients.append(q)
         return q
 
@@ -109,8 +118,12 @@ def _is_loopback_origin(origin: str) -> bool:
     return host in LOOPBACK_HOSTS
 
 
+def _is_loopback_host(host: str) -> bool:
+    return (host or "").strip().strip("[]").lower() in LOOPBACK_HOSTS
+
+
 def _host_header_allowed(host_header: str | None, server_host: str) -> bool:
-    if server_host not in ("127.0.0.1", "localhost", "::1", "[::1]"):
+    if not _is_loopback_host(server_host):
         return True
     if not host_header:
         return True
@@ -178,7 +191,7 @@ class InspectorRequestHandler(SimpleHTTPRequestHandler):
 
         if state_changing:
             fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
-            if fetch_site == "cross-site":
+            if fetch_site and fetch_site not in ("same-origin", "same-site", "none"):
                 self._send_error_json("Cross-site state-changing request blocked", HTTPStatus.FORBIDDEN)
                 return False
         return True
@@ -211,6 +224,8 @@ class InspectorRequestHandler(SimpleHTTPRequestHandler):
         self._send_json({"error": message, "status": status.value}, status=status)
 
     def _read_body_json(self) -> tuple[dict[str, Any] | None, HTTPStatus | None, str | None]:
+        if self.headers.get("Transfer-Encoding"):
+            return None, HTTPStatus.BAD_REQUEST, "Transfer-Encoding is not supported"
         raw_len = self.headers.get("Content-Length", "0")
         try:
             length = int(raw_len)
@@ -222,6 +237,9 @@ class InspectorRequestHandler(SimpleHTTPRequestHandler):
             return None, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"Payload exceeds {MAX_BODY_BYTES // (1024 * 1024)} MiB limit"
         if length == 0:
             return {}, None, None
+        content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            return None, HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Content-Type must be application/json"
         try:
             raw = self.rfile.read(length).decode("utf-8")
             parsed = json.loads(raw)
@@ -287,7 +305,7 @@ class InspectorRequestHandler(SimpleHTTPRequestHandler):
             self._send_json({
                 "status": "healthy",
                 "application": "Xflash Diagnostics",
-                "version": "3.1.0",
+                "version": __version__,
                 "offline_mode": True,
                 "portable_mode": is_portable,
                 "desktop_mode": bool(self.desktop_mode),
@@ -420,6 +438,10 @@ class InspectorRequestHandler(SimpleHTTPRequestHandler):
         if not self.broker:
             self._send_error_json("Live sync unavailable", HTTPStatus.SERVICE_UNAVAILABLE)
             return
+        q = self.broker.subscribe()
+        if q is None:
+            self._send_error_json("Too many live sync subscribers", HTTPStatus.SERVICE_UNAVAILABLE)
+            return
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
@@ -427,7 +449,6 @@ class InspectorRequestHandler(SimpleHTTPRequestHandler):
         self._send_security_headers()
         self.end_headers()
 
-        q = self.broker.subscribe()
         try:
             self.wfile.write(b": connected\n\n")
             self.wfile.flush()
@@ -477,7 +498,8 @@ class InspectorRequestHandler(SimpleHTTPRequestHandler):
                 wear_val = float(battery_wear) if battery_wear is not None else None
                 if wear_val is not None and not math.isfinite(wear_val):
                     raise ValueError("non-finite battery_wear_pct")
-                media_errs = int(body.get("media_errors", 0))
+                raw_media_errors = body.get("media_errors")
+                media_errs = int(raw_media_errors) if raw_media_errors is not None else None
                 asking = body.get("asking_price")
                 asking_val = float(asking) if asking is not None else None
                 if asking_val is not None and not math.isfinite(asking_val):
@@ -486,16 +508,34 @@ class InspectorRequestHandler(SimpleHTTPRequestHandler):
                 self._send_error_json("Invalid numeric fields in bargaining payload", HTTPStatus.BAD_REQUEST)
                 return
 
+            def optional_bool(name: str) -> bool | None:
+                value = body.get(name)
+                if value is not None and not isinstance(value, bool):
+                    raise ValueError(f"{name} must be true, false, or null")
+                return value
+
+            try:
+                ram_match = optional_bool("ram_match")
+                storage_match = optional_bool("storage_match")
+                thermal_throttling = optional_bool("thermal_throttling")
+            except ValueError as error:
+                self._send_error_json(str(error), HTTPStatus.BAD_REQUEST)
+                return
+
             advice = suggest_bargaining_discount(
                 findings=findings,
-                ram_match=bool(body.get("ram_match", True)),
-                storage_match=bool(body.get("storage_match", True)),
+                ram_match=ram_match,
+                storage_match=storage_match,
                 battery_wear_pct=wear_val,
-                thermal_throttling=bool(body.get("thermal_throttling", False)),
+                thermal_throttling=thermal_throttling,
                 media_errors=media_errs,
                 asking_price=asking_val,
             )
             self._send_json(advice)
+            return
+
+        if path in ("/api/benchmark/cpu-pulse", "/api/fan/profile") and body.get("consent") is not True:
+            self._send_error_json("Explicit operator consent is required", HTTPStatus.BAD_REQUEST)
             return
 
         if path == "/api/benchmark/cpu-pulse":
@@ -664,7 +704,12 @@ def create_server(
     portable: bool | None = None,
     broker: EventBroker | None = None,
     desktop_mode: bool = False,
+    allow_remote: bool = False,
 ) -> ThreadingHTTPServer:
+    if not allow_remote and not _is_loopback_host(host):
+        raise ValueError(
+            f"Refusing to bind non-loopback host '{host}' without explicit allow_remote=True."
+        )
     database = db or Database(get_default_db_path(portable=portable))
     event_broker = broker or EventBroker()
     database.add_listener(event_broker.publish)
@@ -680,7 +725,7 @@ def create_server(
             **kwargs,
         )
 
-    return ThreadingHTTPServer((host, port), handler_factory)
+    return _XflashHTTPServer((host, port), handler_factory)
 
 
 def run_server(
@@ -691,16 +736,31 @@ def run_server(
     open_browser: bool = False,
     initial_query: str = "",
     desktop_mode: bool = False,
+    allow_remote: bool = False,
 ) -> None:
     try:
-        server = create_server(host=host, port=port, db=db, portable=portable, desktop_mode=desktop_mode)
+        server = create_server(
+            host=host,
+            port=port,
+            db=db,
+            portable=portable,
+            desktop_mode=desktop_mode,
+            allow_remote=allow_remote,
+        )
     except OSError:
         if port == 0:
             raise
         # If default port is occupied (e.g. a second desktop click), bind a free loopback port.
-        server = create_server(host=host, port=0, db=db, portable=portable, desktop_mode=desktop_mode)
+        server = create_server(
+            host=host,
+            port=0,
+            db=db,
+            portable=portable,
+            desktop_mode=desktop_mode,
+            allow_remote=allow_remote,
+        )
     actual_port = server.server_address[1]
-    mode_label = "USB ZERO-TRACE PORTABLE" if (is_portable_mode() if portable is None else portable) else "NORMAL SYSTEM"
+    mode_label = "USB PORTABLE" if (is_portable_mode() if portable is None else portable) else "NORMAL SYSTEM"
     target_url = f"http://{host}:{actual_port}/?{initial_query}" if initial_query else f"http://{host}:{actual_port}"
     print(f"Xflash Diagnostics [{mode_label}] running locally at: {target_url}")
     print("Press Ctrl+C to stop.")
@@ -729,7 +789,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run Xflash local diagnostic server")
     parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default: 8080)")
-    parser.add_argument("--portable", action="store_true", help="Run in zero-trace USB portable mode")
+    parser.add_argument("--portable", action="store_true", help="Run in USB portable mode")
     parser.add_argument("--no-browser", action="store_true", help="Do not automatically launch web browser")
     cli_args = parser.parse_args()
 

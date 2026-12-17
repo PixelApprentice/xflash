@@ -37,7 +37,7 @@ Each collector must have representative recorded outputs for success, partial fi
 - Test that the report lists every skipped/inconclusive test and uses the correct rule/schema version.
 
 ### Safety tests
-- Default CLI never invokes external system commands.
+- Saved JSON analysis never invokes hardware commands.
 - Future adapter commands use argument arrays, not shell interpolation.
 - Tests prove no write/repair/wipe tool is called without consent and mode gate.
 - Abort/cancel test at timeout and thermal threshold.
@@ -61,3 +61,9 @@ Never intentionally create physical battery hazards. Use synthetic fixtures for 
 ## 4. False-positive study
 
 Maintain a corpus of snapshots with reviewed ground truth. Record each rule's false-positive/false-negative cases, rule version, OS/hardware scope, and confidence. Threshold changes require regression tests and a decision-log entry.
+
+## Platform regression checks
+
+`tests/test_platforms.py` covers dispatch, a minimal ARM-style Linux tree, missing and denied counters, Windows drive association, Mac parser fixtures and a simulated Darwin USB launch. `tests/test_collectors.py` exercises both output limits, pre-launch cancellation and timeout. `tests/test_security_and_sync.py` substitutes a fake workload and profile switch to verify that both endpoints reject missing or non-boolean consent. Benchmark tests use simulated sensors and workers.
+
+Run `python -m unittest discover -s tests -v` from an editable install. For the optional browser suite install the test extra and Chromium with `python -m playwright install chromium` in the development environment. It requires loopback sockets. CI selects one Linux job for browser tests, with the remaining Python and npm checks configured for Windows, Linux and macOS. Run `npm test` and `npm run build` from `frontend/` before packaging.

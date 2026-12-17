@@ -1,25 +1,24 @@
-# Platform support matrix (intended, not a current guarantee)
+# Xflash platform matrix
 
-| Target | Intended mode | Information expected | Known constraints / release gate |
-|---|---|---|---|
-| Windows 11 x64 | Native collector + optional boot USB | WMI/CIM inventory, `powercfg /batteryreport`, storage health where driver/interface allows, Device Manager/event evidence | Admin access may improve data; RAID/RST, drivers and vendor controller limit SMART access. Test each supported build. |
-| Windows 10 x64 | Native collector + optional boot USB | Similar to Windows 11 where APIs/commands exist | Mainstream Windows 10 Home/Pro support ended 2025-10-14; report OS security support separately from hardware condition. Some editions/ESU differ. |
-| Windows 8.1 | Best-effort native collector, USB fallback | Legacy WMI/PowerShell paths, basic inventory | End of support 2023-01-10; older PowerShell/tool/runtime compatibility and drivers limit checks. |
-| Windows 8 | Best-effort; not priority for first release | Basic inventory only if tested | Legacy platform is out of support; do not imply Windows 8 and 8.1 are identical. |
-| Ubuntu/Debian-based Linux x86_64 | Native and planned live USB | sysfs, udev, DMI, PCI, smartmontools/nvme-cli, sensors, logs | Device interfaces vary; require root for specific fields; RAID/RST and vendor firmware can hide devices. |
-| Other Linux distributions | Adapter where dependencies/kernel interfaces match | Core Linux inventory | Publish tested distribution/kernel matrix; do not advertise all distributions after one test. |
-| Intel Mac (x86_64) | Native macOS; optional Linux boot where supported | system_profiler/IOKit/power metrics; possible Linux live USB | T2/Secure Boot/firmware policy may limit boot; test each generation. |
-| Apple Silicon Mac (arm64) | Native macOS collector | Native system/hardware/power info, available diagnostics | Do not assume Intel live USB or Memtest86+ works; hardware-specific boot/OS restrictions apply. |
-| Older macOS versions | Best-effort native collector | Version-dependent system and battery APIs | Native tool output/API changes; tests needed per major release. |
+Updated 2026-12-16. These are implementation targets. A fixture pass or a hosted CI runner cannot verify a laptop family. For a support claim, record an owner-authorized run with the device family, architecture, OS build, kernel, collector and tool versions in the [hardware validation plan](hardware-validation-plan.md).
 
-## Support labels
+| Target | What Xflash reads | Limits and evidence |
+|---|---|---|
+| Windows 10 and 11 | PowerShell CIM inventory, visible RAM, battery and ACPI fallbacks, drive sizes and available reliability counters | Synthetic Windows tests. Policy, drivers and storage controllers may restrict CIM. Windows wear and read/write counts remain separate from NVMe log fields. No automatic elevation. |
+| Linux on x86, ARM and other architectures | Kernel procfs, sysfs, DMI or device tree, os-release, optional read-only storage queries | Linux development host and synthetic fixtures. The parser covers Debian/Ubuntu, Fedora, Arch, openSUSE and Alpine log formats. Other distributions use the same interfaces. Hidden mounts, containers, WSL, missing tools or unsupported drivers can leave gaps. |
+| macOS on Intel and Apple silicon | System Information JSON for model, CPU or chip, memory, battery cycles and reported maximum capacity, plus OS version | Synthetic Intel and Apple silicon examples. Requires JSON support in system_profiler. No native disk health, fan, thermal, ports, GPU or display collection yet. |
+| Other operating systems | Basic OS and architecture metadata, saved snapshot analysis | Hardware sections are unsupported. Xflash does not probe Linux paths on these systems. |
 
-- **Verified:** exact OS/build/model family tested in CI or physical lab with recorded evidence.
-- **Collector tested:** parser tests pass and at least one native system validation exists; not full system QA.
-- **Best effort:** basic collection may work; tests missing/partial.
-- **Not supported:** known incompatibility or no safe/credible implementation.
-- **Unknown:** not tested; never silently upgraded to “supported.”
+## Choosing a runtime
 
-## Windows lifecycle note
+Use Python 3.10+ with SQLite for the common source path. Run `py -3 run.py scan` on Windows or `python3 run.py scan` on Linux and macOS. Use `tui --plain --ascii` in a limited terminal. Browser features depend on an installed browser and local permissions.
 
-At time of research (2026-10-25), Microsoft's lifecycle page says Windows 10 Home/Pro support ended on 2025-10-14 and Windows 8.1 support ended on 2023-01-10. The UI should retrieve current lifecycle data from a pinned official source when online, and show the reference retrieval date offline. Official source: https://www.microsoft.com/en-us/windows/end-of-support
+The release workflow builds Windows and Linux x86-64 executables. The portable POSIX launcher checks the OS, CPU, glibc loader and binary startup before selecting the Linux executable. Use Python on macOS, ARM, musl or older glibc hosts. A matching system Python is required if no compatible runtime is bundled. A USB kit runs inside the installed OS. It does not boot a separate OS.
+
+## Reading results
+
+- Linux MemTotal and Windows visible memory may exclude reserved RAM. The Mac parser interprets whole-number GB labels as GiB for comparison and retains the label. Other formats remain unavailable.
+- macOS maximum capacity is a controller estimate. It cannot supply a design/full-charge pair in mWh. Capacity analysis stays inconclusive, even with a reported cycle count.
+- Generic ACPI zones do not identify a CPU sensor. Without a usable CPU temperature, Xflash declines the optional workload. Temperature alone cannot verify throttling.
+- Missing storage health counters cannot establish integrity. Check the drive with a device-specific read-only tool if permitted.
+- No specific legacy Windows build, macOS version or Linux distribution is certified here. See [known limitations](known-limitations.md).

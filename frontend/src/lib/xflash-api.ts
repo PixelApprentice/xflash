@@ -23,7 +23,7 @@ export type ParsedListing = {
 
 export type BargainingAdvice = {
   suggested_discount_usd: number;
-  verdict_code: "BUY_RECOMMENDED" | "NEGOTIATE_DISCOUNT" | "DO_NOT_BUY" | string;
+  verdict_code: "INSUFFICIENT_EVIDENCE" | "CRITICAL_REVIEW" | "DISCUSS_FINDINGS" | "NO_PRICE_ADJUSTMENT_EVIDENCE";
   summary: string;
   bargaining_points: string[];
   asking_price_usd: number | null;
@@ -34,7 +34,8 @@ export type BargainingAdvice = {
 export type Battery = {
   design_capacity_mwh?: number;
   full_charge_capacity_mwh?: number;
-  cycle_count?: number;
+  cycle_count?: number | null;
+  reported_maximum_capacity_pct?: number;
   health_percentage?: number;
   health_pct?: number;
   charge_percentage?: number;
@@ -107,15 +108,15 @@ export type FanProfiles = {
 export type CpuPulseResult = {
   duration_seconds: number;
   worker_count: number;
-  initial_temp_c: number;
-  peak_temp_c: number;
-  temp_rise_c: number;
-  thermal_ramp_rate: number;
+  initial_temp_c: number | null;
+  peak_temp_c: number | null;
+  temp_rise_c: number | null;
+  thermal_ramp_rate: number | null;
   initial_fan_rpm: number | null;
   peak_fan_rpm: number | null;
-  fan_rpm_rise: number;
+  fan_rpm_rise: number | null;
   sensor_available: boolean;
-  throttle_detected: boolean;
+  throttle_detected: boolean | null;
   status: string;
 };
 
@@ -318,7 +319,9 @@ export function apiUrl(path: string) {
   return `${getApiBase()}${path}`;
 }
 
-/** An empty address means the frontend and engine share an origin. */
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+/** An empty address means the frontend and engine share an origin. Only loopback hosts are allowed. */
 export function validateApiBase(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
@@ -330,6 +333,9 @@ export function validateApiBase(value: string): string {
   }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== "/") {
     throw new ApiError("Use an HTTP or HTTPS engine address without a path, password, or query.");
+  }
+  if (!LOOPBACK_HOSTS.has(url.hostname.toLowerCase())) {
+    throw new ApiError("Only loopback engine addresses (127.0.0.1, localhost, [::1]) are permitted.");
   }
   return url.origin;
 }
@@ -372,7 +378,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T,>(path: string, body: unknown) =>
   request<T>(path, { method: "POST", body: JSON.stringify(body) });
 
-/** Normalize Windows flat probe payloads and Linux snapshot-shaped probe payloads into one Snapshot shape. */
+/** Accept older flat probes alongside the shared inventory format. */
 export function normalizeProbe(raw: Snapshot): Snapshot {
   if (raw.system) return raw;
   return {
@@ -395,11 +401,11 @@ export const xflashApi = {
   parseListing: (text: string) => post<{ claims: ParsedListing }>("/api/parse-listing", { text }),
   bargainingAdvice: (payload: {
     findings: Finding[];
-    ram_match: boolean;
-    storage_match: boolean;
+    ram_match: boolean | null;
+    storage_match: boolean | null;
     battery_wear_pct: number | null;
-    thermal_throttling: boolean;
-    media_errors: number;
+    thermal_throttling: boolean | null;
+    media_errors: number | null;
     asking_price: number | null;
   }) => post<BargainingAdvice>("/api/bargaining-advice", payload),
   sessions: () => request<{ sessions: SessionSummary[] }>("/api/sessions"),
@@ -418,8 +424,8 @@ export const xflashApi = {
   systemExtended: () => request<SystemExtended>("/api/system/extended"),
   fans: () => request<FanTelemetry>("/api/fans"),
   fanProfiles: () => request<FanProfiles>("/api/fan/profiles"),
-  setFanProfile: (profile: string) => post<{ success: boolean; new_profile?: string; method?: string; error?: string }>("/api/fan/profile", { profile }),
-  cpuPulse: (duration = 5) => post<CpuPulseResult>("/api/benchmark/cpu-pulse", { duration }),
+  setFanProfile: (profile: string, consent: boolean) => post<{ success: boolean; new_profile?: string; method?: string; error?: string }>("/api/fan/profile", { profile, consent }),
+  cpuPulse: (duration: number, consent: boolean) => post<CpuPulseResult>("/api/benchmark/cpu-pulse", { duration, consent }),
 };
 
 export const exportUrl = (id: string, format: "html" | "json") =>

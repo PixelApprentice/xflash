@@ -2,7 +2,7 @@ import { XButton } from "@/components/x/Button";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Command, LoaderCircle, Printer, RefreshCw, ScanLine, Search, Wifi, WifiOff } from "lucide-react";
+import { Command, LoaderCircle, Printer, ScanLine, Search, Wifi, WifiOff } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EXTRA_PAGES, SECTIONS, useXflash, type Status } from "@/lib/xflash";
 import { type Session } from "@/lib/xflash-api";
@@ -72,7 +72,7 @@ function sectionDotStatus(sectionId: string, session: Session | null): Status {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { lens, setLens, toggleLens, engineState, syncLive, health, refreshHealth, probe, inspectLive, session, busy, savePortable } = useXflash();
+  const { lens, setLens, toggleLens, engineState, syncLive, health, refreshHealth, probe, inspectionAuthorized, inspectLive, session, busy, savePortable } = useXflash();
   const navigate = useNavigate();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const [palette, setPalette] = useState(false);
@@ -95,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const printCert = useCallback(() => {
     if (!session) {
-      toast.error("Run or load an inspection before printing a certificate.");
+      toast.error("Run or load an inspection before printing an inspection record.");
       return;
     }
     if (path === "/certificate") {
@@ -120,9 +120,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const commands: Cmd[] = useMemo(
     () => [
-      { group: "Actions", label: "Run live hardware inspection", disabled: busy !== null, run: () => void inspectLive({}, "").catch(() => {}) },
+      { group: "Actions", label: "Run live hardware inspection", disabled: !inspectionAuthorized || busy !== null, run: () => void inspectLive({}, "").catch(() => {}) },
       { group: "Actions", label: "Auto-detect host hardware", disabled: busy !== null, run: () => void autoDetect() },
-      { group: "Actions", label: "Print inspection certificate", disabled: !session, kbd: "Ctrl P", run: printCert },
+      { group: "Actions", label: "Print inspection record", disabled: !session, kbd: "Ctrl P", run: printCert },
       { group: "Actions", label: "Save HTML and JSON reports", disabled: !session, run: () => void saveReport() },
       { group: "Go to", label: "Diagnostics overview", run: () => void navigate({ to: "/" }) },
       ...SECTIONS.map((section) => ({
@@ -137,7 +137,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       })),
       { group: "View", label: lens === "buyer" ? "Switch to Expert lens" : "Switch to Buyer lens", kbd: "M", run: toggleLens },
     ],
-    [autoDetect, inspectLive, printCert, saveReport, navigate, lens, toggleLens, busy, session],
+    [autoDetect, inspectionAuthorized, inspectLive, printCert, saveReport, navigate, lens, toggleLens, busy, session],
   );
 
   useEffect(() => {
@@ -191,7 +191,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             disabled={engineState === "checking"}
             aria-label={engineState === "connected" ? "Recheck local engine connection" : "Retry local engine connection"}
           >
-            {engineState === "connected" ? <Wifi /> : engineState === "checking" ? <RefreshCw className="animate-spin" /> : <WifiOff />}
+            {engineState === "connected" ? <Wifi /> : engineState === "checking" ? <LoaderCircle className="animate-spin" /> : <WifiOff />}
             <span className="max-sm:hidden">
               {engineState === "connected"
                 ? `${health?.portable_mode ? "USB PORTABLE" : "LOCAL SYSTEM"}${health?.desktop_mode ? " · DESKTOP" : ""}${syncLive ? " · SYNC" : ""}`
@@ -205,7 +205,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </XButton>
           <XButton className="x-btn max-sm:hidden" onClick={printCert} disabled={!session}>
             <Printer />
-            {lens === "expert" ? "Technical report" : "Print certificate"}
+            {lens === "expert" ? "Technical report" : "Print inspection record"}
           </XButton>
           <XButton
             id="autoDetectBtn"
@@ -299,7 +299,7 @@ function Palette({ commands, onClose }: { commands: Cmd[]; onClose: () => void }
   let lastGroup = "";
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="x-palette" aria-describedby={undefined}>
+      <DialogContent instant className="x-palette" aria-describedby={undefined}>
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <div className="x-palette-input">
           <Command aria-hidden="true" />

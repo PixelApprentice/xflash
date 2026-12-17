@@ -25,6 +25,7 @@ HIDDEN_IMPORTS = (
     "xflash.tui.real",
     "xflash.tui.pscreens",
     "xflash.collectors.linux",
+    "xflash.collectors.macos",
     "xflash.collectors.windows",
 )
 

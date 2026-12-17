@@ -41,7 +41,7 @@ USB_ROOT_FILES = (
 
 def prepare_usb(target_dir: Path, zip_file: Path | None = None) -> bool:
     print("=" * 76)
-    print(" XFLASH USB OFFLINE RUNTIME PREPARATOR")
+    print(" Xflash USB runtime preparation")
     print(" Check before you pay · Zero-install standalone USB package")
     print("=" * 76)
 
@@ -149,7 +149,7 @@ def bundle_usb_zip(out_zip: Path, bin_dir: Path | None = None) -> Path:
         (staging / "docs").mkdir(parents=True, exist_ok=True)
         shutil.copy2(guide, staging / "docs" / guide.name)
 
-    # 4. Create zero-trace storage directories
+    # 4. Create portable storage directories
     (staging / "xflash_data").mkdir(exist_ok=True)
     (staging / "xflash_reports").mkdir(exist_ok=True)
 

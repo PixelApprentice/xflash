@@ -1,7 +1,7 @@
 """Xflash terminal UI: stdlib-only, backend-agnostic.
 
 Usage:
-    xflash tui                      # interactive (DEMO DATA until real.py exists)
+    xflash tui                      # interactive terminal dashboard
     xflash tui --plain              # plain text, automatic when piped
     xflash tui --once storage       # one frame, for docs and screenshots
     flags: --session REF  --width N --height N  --no-color  --ascii
@@ -16,4 +16,11 @@ from .screens import screen
 from .theme import Theme
 from .widgets import register_block
 
-__all__ = [n for n in dir() if not n.startswith("_")]
+__all__ = [
+    "App", "Command", "Backend", "CheckUpdate", "NotSupported", "PulseSample",
+    "ScanFailed", "ScanFinished", "ScanOptions", "ScanStarted", "run_scan_blocking", "main",
+    "Bars", "Bay", "Card", "Chart", "Check", "Finding",
+    "Grid", "Hero", "Hist", "Keycaps", "KV", "Lines",
+    "Page", "Session", "SessionRef", "Stats", "Status", "screen",
+    "Theme", "register_block",
+]

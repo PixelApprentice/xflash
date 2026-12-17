@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Generator
 
-from .presentation import sanitize_session_id
+from .presentation import redact_sensitive, sanitize_session_id
 
 
 def _iso_now() -> str:
@@ -199,7 +199,9 @@ class Database:
         fallback_id = f"INSP-{int(datetime.now(timezone.utc).timestamp())}-{secrets.token_hex(2)}"
         raw_id = (snapshot.get("inspection") or {}).get("id") or report.get("inspection_id")
         session_id = sanitize_session_id(raw_id, fallback=fallback_id)
-        system = snapshot.get("system") or {}
+        safe_snapshot = redact_sensitive(snapshot)
+        safe_report = redact_sensitive(report)
+        system = safe_snapshot.get("system") or {}
         now = _iso_now()
 
         system_model = system.get("model") or system.get("product_name")
@@ -229,12 +231,12 @@ class Database:
                         now,
                         now,
                         operator_notes,
-                        report.get("risk_state", "unknown"),
-                        report.get("finding_count", len(report.get("findings", []))),
+                        safe_report.get("risk_state", "unknown"),
+                        safe_report.get("finding_count", len(safe_report.get("findings", []))),
                         system_model,
                         platform,
-                        json.dumps(snapshot, ensure_ascii=False),
-                        json.dumps(report, ensure_ascii=False),
+                        json.dumps(safe_snapshot, ensure_ascii=False),
+                        json.dumps(safe_report, ensure_ascii=False),
                     ),
                 )
         self._notify("session_saved", session_id)
@@ -252,8 +254,8 @@ class Database:
             if not row:
                 return None
 
-            snapshot = json.loads(row["snapshot_json"])
-            report = json.loads(row["report_json"])
+            snapshot = redact_sensitive(json.loads(row["snapshot_json"]))
+            report = redact_sensitive(json.loads(row["report_json"]))
             manual_checks = json.loads(row["manual_checks_json"] or "{}")
 
             return {

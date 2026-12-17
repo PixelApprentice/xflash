@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, ClipboardCheck, Copy, Laptop, SearchCheck, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -13,21 +13,21 @@ export function BuyerProgress({ session }: { session: Session | null }) {
   const summary = session ? buyerEvidence(session) : null;
   return (
     <ol className="x-buyer-progress" aria-label="Purchase inspection progress">
-      <li className={session ? "complete" : "current"}>
+      <li className={session ? "complete" : "current"} aria-current={!session ? "step" : undefined}>
         <Laptop aria-hidden="true" />
         <div>
           <strong>1. Laptop & listing</strong>
           <span>{session ? "Inspection collected" : "Not inspected yet"}</span>
         </div>
       </li>
-      <li className={session ? "current" : ""}>
+      <li className={session ? "complete" : ""}>
         <SearchCheck aria-hidden="true" />
         <div>
           <strong>2. Hardware evidence</strong>
           <span>{summary ? `${summary.issues.length} flagged · ${summary.unavailable} unavailable` : "Awaiting measurements"}</span>
         </div>
       </li>
-      <li className={summary?.remaining === 0 ? "complete" : ""}>
+      <li className={summary?.remaining === 0 ? "complete" : summary ? "current" : ""} aria-current={summary && summary.remaining > 0 ? "step" : undefined}>
         <ClipboardCheck aria-hidden="true" />
         <div>
           <strong>3. In-person checks</strong>
@@ -94,14 +94,21 @@ export function BuyerReview({ session, onReviewChecks }: { session: Session; onR
   const wearPct = batteryHealth !== undefined ? Math.max(0, 100 - batteryHealth) : null;
   const findings = session.report.findings ?? session.findings ?? [];
   const coverage = session.report.coverage ?? session.coverage ?? {};
-  const ramMatch = !["high", "warning"].includes(coverage["memory_capacity_claim"] ?? "");
-  const storageMatch = !["high", "warning"].includes(coverage["storage_capacity_claim"] ?? "");
-  const mediaErrors = (snapshot.storage?.devices ?? []).reduce((sum, d) => sum + (d.media_errors ?? 0), 0);
+  const evaluatedMatch = (value?: string) => value === "passed" ? true : ["high", "warning", "critical"].includes(value ?? "") ? false : null;
+  const ramMatch = evaluatedMatch(coverage["memory_capacity_claim"]);
+  const storageMatch = evaluatedMatch(coverage["storage_capacity_claim"]);
+  const drives = snapshot.storage?.devices;
+  const mediaErrors = drives?.length && drives.every((drive) => typeof drive.media_errors === "number")
+    ? drives.reduce((sum, drive) => sum + (drive.media_errors ?? 0), 0)
+    : null;
   const rawPrice = snapshot.claims?.asking_price ?? snapshot.claims?.price ?? session.claims?.asking_price ?? session.claims?.price ?? null;
   const askingPrice = typeof rawPrice === "number" ? rawPrice : rawPrice !== null ? Number(rawPrice) : null;
 
   const [advice, setAdvice] = useState<BargainingAdvice | null>(null);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+
+  useEffect(() => () => { if (copyTimer.current) window.clearTimeout(copyTimer.current); }, []);
 
   useEffect(() => {
     let active = true;
@@ -111,7 +118,7 @@ export function BuyerReview({ session, onReviewChecks }: { session: Session; onR
         ram_match: ramMatch,
         storage_match: storageMatch,
         battery_wear_pct: wearPct,
-        thermal_throttling: Boolean(lastPulse?.throttle_detected),
+        thermal_throttling: lastPulse?.sensor_available ? lastPulse.throttle_detected : null,
         media_errors: mediaErrors,
         asking_price: askingPrice,
       })
@@ -131,8 +138,9 @@ export function BuyerReview({ session, onReviewChecks }: { session: Session; onR
     try {
       await navigator.clipboard.writeText(advice.negotiation_script);
       setCopied(true);
+      if (copyTimer.current) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
       toast.success("Negotiation script copied to clipboard.");
-      setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error("Clipboard access unavailable in this browser context.");
     }
@@ -222,11 +230,11 @@ export function BuyerReview({ session, onReviewChecks }: { session: Session; onR
         </section>
       </div>
 
-      {advice && (advice.suggested_discount_usd > 0 || advice.asking_price_usd !== null || advice.verdict_code === "DO_NOT_BUY") && (
+      {advice && (
         <div id="bargainingAdviceCard" className="x-slip">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <strong className="text-lg">Negotiation & fair-price guidance</strong>
-            <StatusBadge status={advice.verdict_code === "DO_NOT_BUY" ? "critical" : advice.verdict_code === "NEGOTIATE_DISCOUNT" ? "warning" : "passed"}>
+            <strong className="text-lg">Discussion & illustrative price guidance</strong>
+            <StatusBadge status={advice.verdict_code === "CRITICAL_REVIEW" ? "critical" : advice.verdict_code === "DISCUSS_FINDINGS" ? "warning" : "inconclusive"}>
               {advice.verdict_code.replace(/_/g, " ")}
             </StatusBadge>
           </div>
@@ -265,11 +273,11 @@ export function BuyerReview({ session, onReviewChecks }: { session: Session; onR
               {copied ? "Copied script" : "Copy script"}
             </XButton>
             <Link to="/$section" params={{ section: "certificate" }} className="x-btn">
-              Show seller certificate
+              Show seller inspection record
             </Link>
           </div>
           <p className="x-form-note">
-            Guidance is calculated locally from measured wear, claim mismatches, and asking price—not market resale lookup.
+            Calculated locally from supplied measurements—not a purchase recommendation, repair diagnosis, market valuation, or substitute for physical checks.
           </p>
         </div>
       )}

@@ -2,7 +2,9 @@
 
 ## Status and scope
 
-The current repository implements only a pure analysis pipeline and report output. Collectors and live hardware access are planned, not implemented. Architecture is intentionally layered so the analysis engine can be tested without a laptop and so each OS adapter can be developed independently.
+Xflash collects native inventory, analyzes normalized snapshots and presents results through the CLI, terminal dashboard and local web app. The pure analyzer can also process saved JSON. See the [platform matrix](platform-matrix.md) for hardware coverage.
+
+`get_collector()` selects Windows, Linux, macOS or an unsupported-platform adapter. The shared `Inventory` class builds probes and timestamps snapshots. Linux and Windows run independent sections concurrently. macOS uses one allowlisted System Information query. Unsupported sections retain empty containers or null values so consumers can render partial results. The observation contract below remains a migration goal.
 
 ## Design goals
 
@@ -17,8 +19,8 @@ The current repository implements only a pure analysis pipeline and report outpu
 
 - **CLI / local UI:** starts inspection sessions, guides the operator, displays warnings, and exports reports. UI is a client of the analysis API; it must not embed rules.
 - **Orchestrator:** runs selected collectors and tests, enforces timeout/privilege policies, records test state and timestamps.
-- **Platform adapters:** Windows PowerShell/CIM/WMI and native interfaces; Linux sysfs, `/proc`, udev, DRM, smartmontools/nvme-cli. *(macOS is intentionally excluded from active targets.)*
-- **Tool adapters:** strict argument lists for `smartctl`, `nvme`, memory tests, sensor probes, and stress tools. Record tool version and exit status. Avoid shell-string execution.
+- **Platform adapters** use PowerShell CIM on Windows, procfs and sysfs on Linux, and system_profiler JSON on macOS.
+- **Tool adapters** run fixed argument lists with timeouts. Independent readers bound stdout and stderr during collection. Cancellation and overflow stop the child process and invalidate the result.
 - **Normalization layer:** converts values to canonical units, preserves raw values, identifies unavailable/unsupported/permission-denied/parse-error states, and does not discard controller-specific attributes.
 - **Analysis engine:** pure functions over immutable-ish normalized snapshots; versioned thresholds and rule IDs; no IO or web access.
 - **Reference cache:** optional, signed/versioned files for manufacturer specs, OS support, and known-device profiles. Not required for core checks.

@@ -51,9 +51,15 @@
 **Reason:** Every session read (`Database.get_session()`) previously executed five queries and duplicated JSON payloads already stored in `sessions.snapshot_json` and `sessions.report_json`. Single-table persistence eliminates redundant write amplification, simplifies schema lifecycle on portable USB drives, and reduces DB round-trips without changing the public `Database` API.  
 **Consequences:** Pure analysis continues to serialize via JSON; category filtering operates in Python on deserialized session payloads. Any future multi-user query index should be evaluated against offline JSON size budgets before re-splitting tables.
 
-## ADR-0008 — Zero-dependency AST hygiene gate & Windows/Linux OS scope
+## ADR-0008 — Zero-dependency AST hygiene gate & Windows/Linux OS scope (platform scope superseded by ADR-0009)
 
 **Status:** Accepted (`3.1.0`).  
 **Decision:** Keep runtime dependencies at zero in `pyproject.toml` (`dependencies = []`), exclude macOS from CI/release targets in favor of hardened Windows and Linux TUI/collector support, and enforce code hygiene via stdlib-only `tools/check_hygiene.py` (with `[tool.ruff]` settings in `pyproject.toml` for developers using Ruff/Vulture/deptry/deadcode locally).  
 **Reason:** Portable buyer USB sticks and fresh CI environments benefit from zero third-party install requirements, single-entry launcher delegation (`xflash` -> `run.py`), and dead-import/stale-artifact checks that run identically with stock Python 3.10+.  
 **Consequences:** Developers may optionally run `ruff`, `vulture`, `deptry`, or `deadcode` locally for deeper lint/dead-symbol analysis while CI remains air-gap friendly.
+
+## ADR-0009 — Native inventory on Windows, Linux and macOS
+
+Accepted 2026-12-16. Xflash uses the same snapshot and analysis path on each OS. Windows CIM and Linux kernel readers share concurrent section collection. Darwin uses one native System Information query per inventory. Unknown platforms return basic OS metadata with unsupported hardware fields. No Apple binary is bundled.
+
+This extends the native inspection workflow identified in the [HWCheck comparison](prior-art.md) without building another live image. Keep each adapter independent of distribution-specific package managers. Preserve missing counters and controller-specific units, even when that reduces the number of completed checks. The CI matrix now includes macOS. Physical validation remains a separate release requirement.

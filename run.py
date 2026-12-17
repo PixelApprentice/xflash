@@ -25,13 +25,13 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
-from xflash.cli import main
 
 if __name__ == "__main__":
+    from xflash.cli import main
     args = sys.argv[1:]
     if not args:
         args = ["desktop"]
-    elif args[0].startswith("--port") or args[0].startswith("-p") or args[0] in ("--portable", "--no-browser", "--auto"):
+    elif args[0].startswith("--port=") or args[0] in ("--port", "--no-browser", "--auto"):
         args = ["desktop"] + args
 
     sys.exit(main(args))

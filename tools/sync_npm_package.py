@@ -64,6 +64,8 @@ def sync_npm_package(verify: bool = True) -> dict:
         required = (
             dest_pkg / "__init__.py",
             dest_pkg / "cli.py",
+            dest_pkg / "collectors" / "macos.py",
+            dest_pkg / "collectors" / "inventory.py",
             dest_pkg / "tui" / "app.py",
             dest_pkg / "tui" / "cli.py",
             dest_pkg / "web" / "static" / "index.html",

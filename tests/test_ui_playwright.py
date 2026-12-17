@@ -5,7 +5,12 @@ import unittest
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from playwright.sync_api import expect, sync_playwright
+try:
+    from playwright.sync_api import expect, sync_playwright
+except ModuleNotFoundError as exc:
+    if exc.name != "playwright":
+        raise
+    raise unittest.SkipTest("Optional browser tests require Playwright and Chromium") from exc
 
 from xflash.db import Database
 from xflash.web.server import create_server
@@ -311,6 +316,9 @@ class UITestsPlaywright(unittest.TestCase):
 
         # Live hardware inspection from root
         self.page.goto(f"http://{TEST_HOST}:{TEST_PORT}")
+        self.assertFalse(self.page.locator("#runLiveBtn").is_enabled())
+        self.page.get_by_label(re.compile("authorized to inspect", re.IGNORECASE)).check()
+        self.assertTrue(self.page.locator("#runLiveBtn").is_enabled())
         self.page.click("#runLiveBtn")
         self.page.wait_for_selector("#sessionResults", state="visible", timeout=15000)
         self.assertNotIn("Synthetic JSON fixture", self.page.locator("#verdictBanner").inner_text())
@@ -318,7 +326,7 @@ class UITestsPlaywright(unittest.TestCase):
         # Buyer Certificate view
         self.page.locator(".x-export-bar a", has_text="Print").click()
         self.page.wait_for_selector(".x-certificate", state="visible")
-        self.assertIn("Buyer Inspection Certificate", self.page.locator(".x-certificate h2").first.inner_text())
+        self.assertIn("Xflash Buyer Inspection Record", self.page.locator(".x-certificate h2").first.inner_text())
 
         # Expert Technical Report view on same live session
         self.page.click("#expertLensBtn")

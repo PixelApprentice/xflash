@@ -7,13 +7,12 @@ or:
 """
 import io
 import os
-import queue
 import sys
 import threading
 import time
 import unittest
 
-from xflash.tui import (App, Backend, Chart, Check, CheckUpdate, Command, KV, NotSupported, Page,
+from xflash.tui import (App, Backend, Chart, Command, KV, NotSupported, Page,
                          ScanFailed, ScanFinished, ScanOptions, ScanStarted, Status, Theme, main,
                          run_scan_blocking, screen)
 from xflash.tui.demo import DemoBackend, build_demo_session
@@ -419,8 +418,6 @@ class CLITests(unittest.TestCase):
         from xflash.cli import build_parser
         p = build_parser()
         # just check the subcommand is registered; parsing --help would exit
-        subcommand_names = [a.dest if hasattr(a, "dest") else ""
-                            for a in p._subparsers._actions]
         # the subparser action stores choices
         for action in p._subparsers._actions:
             if hasattr(action, "_name_parser_map"):
@@ -538,19 +535,25 @@ class RealAdapterTests(unittest.TestCase):
         """RealBackend operations (save, export, diff, history) must function without error."""
         import tempfile
         from xflash.tui.real import RealBackend
-        backend = RealBackend()
+        from unittest.mock import patch
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        env = patch.dict(os.environ, XFLASH_PORTABLE_DIR=folder.name)
+        env.start()
+        self.addCleanup(env.stop)
+        backend = RealBackend(portable=True)
         session = backend.load("examples/sample_session.json")
 
         # Test save
         db_path = backend.save(session)
         self.assertTrue(os.path.isfile(db_path))
 
-        # Test export
-        with tempfile.TemporaryDirectory() as td:
-            json_out = backend.export(session, "json", os.path.join(td, "test_out.json"))
-            self.assertTrue(os.path.isfile(json_out))
-            html_out = backend.export(session, "html", os.path.join(td, "test_out.html"))
-            self.assertTrue(os.path.isfile(html_out))
+        # Exercise the same export boundary as a real portable installation.
+        for fmt in ("json", "html"):
+            out = backend.export(session, fmt, f"test_out.{fmt}")
+            self.assertTrue(os.path.isfile(out))
+            self.assertEqual(os.path.realpath(os.path.dirname(out)),
+                             os.path.realpath(os.path.join(folder.name, "xflash_reports")))
 
         # Test history
         hist = backend.history()

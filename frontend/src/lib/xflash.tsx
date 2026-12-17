@@ -36,7 +36,7 @@ export const SECTIONS: Section[] = [
 export const EXTRA_PAGES: Section[] = [
   { id: "hardware", label: "Hardware profile" },
   { id: "findings", label: "Findings" },
-  { id: "certificate", label: "Certificate" },
+  { id: "certificate", label: "Inspection record" },
 ];
 
 export const findPage = (id: string) => [...SECTIONS, ...EXTRA_PAGES].find((s) => s.id === id);
@@ -56,6 +56,8 @@ type XflashContext = {
   setLastPulse: (pulse: CpuPulseResult | null) => void;
   busy: string | null;
   probe: () => Promise<Snapshot>;
+  inspectionAuthorized: boolean;
+  setInspectionAuthorized: (authorized: boolean) => void;
   inspectLive: (claims: Claims, notes?: string) => Promise<Session>;
   importSnapshot: (snapshot: Snapshot, notes?: string) => Promise<Session>;
   recordManual: (checkName: string, status: string, notes?: string) => Promise<void>;
@@ -72,6 +74,7 @@ export function XflashProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [probed, setProbed] = useState<Snapshot | null>(null);
   const [lastPulse, setLastPulse] = useState<CpuPulseResult | null>(null);
+  const [inspectionAuthorized, setInspectionAuthorized] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
@@ -189,8 +192,12 @@ export function XflashProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const inspectLive = useCallback(
-    (claims: Claims, notes?: string) => runSession("live", () => xflashApi.inspectLive(claims, notes)),
-    [runSession],
+    async (claims: Claims, notes?: string) => {
+      if (!inspectionAuthorized) throw new Error("Confirm inspection authorization first.");
+      setInspectionAuthorized(false);
+      return runSession("live", () => xflashApi.inspectLive(claims, notes));
+    },
+    [inspectionAuthorized, runSession],
   );
 
   const importSnapshot = useCallback(
@@ -229,6 +236,8 @@ export function XflashProvider({ children }: { children: ReactNode }) {
         setLastPulse,
         busy,
         probe,
+        inspectionAuthorized,
+        setInspectionAuthorized,
         inspectLive,
         importSnapshot,
         recordManual,

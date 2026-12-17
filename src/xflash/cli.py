@@ -37,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan_parser.add_argument("--export-json", type=Path, help="Additionally export an offline JSON report to file")
     scan_parser.add_argument("--save-db", action="store_true", help="Save inspection session into local SQLite database")
     scan_parser.add_argument("--no-color", action="store_true", help="Disable ANSI color output in terminal")
-    scan_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
+    scan_parser.add_argument("--portable", action="store_true", default=argparse.SUPPRESS, help="Run in portable USB mode")
 
     # 1b. Comprehensive Auto-Scan Command (Pre-Installed USB / Hands-Free Inspection)
     auto_parser = subparsers.add_parser(
@@ -53,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     auto_parser.add_argument("--url", help="Marketplace listing URL or memo (stored locally)")
     auto_parser.add_argument("--export-dir", type=Path, help="Directory for HTML/JSON reports (default: xflash_reports)")
     auto_parser.add_argument("--no-color", action="store_true", help="Disable ANSI color output in terminal")
-    auto_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
+    auto_parser.add_argument("--portable", action="store_true", default=argparse.SUPPRESS, help="Run in portable USB mode")
     auto_parser.add_argument("--open-web", action="store_true", help="Also open the interactive local web dashboard on the scanned session")
     auto_parser.add_argument("--lens", choices=("buyer", "expert"), default="buyer", help="Initial Web UI lens when --open-web is used")
     auto_parser.add_argument("--port", type=int, default=8080, help="Web UI port when --open-web is used (default: 8080)")
@@ -62,8 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser = subparsers.add_parser("serve", help="Launch local offline web dashboard & REST server")
     serve_parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1)")
     serve_parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default: 8080)")
-    serve_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode (stores DB on current drive)")
+    serve_parser.add_argument("--portable", action="store_true", default=argparse.SUPPRESS, help="Run in portable USB mode (stores DB on current drive)")
     serve_parser.add_argument("--no-browser", action="store_true", help="Do not automatically launch web browser on startup")
+    serve_parser.add_argument("--allow-remote", action="store_true", help="Explicitly allow non-loopback host binding (unauthenticated; trusted LAN only)")
 
     # 2b. Desktop Application Window Command (Windows 10/11 Edge/Chrome App & Linux Desktop)
     desktop_parser = subparsers.add_parser(
@@ -73,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     desktop_parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1)")
     desktop_parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default: 8080)")
-    desktop_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
+    desktop_parser.add_argument("--portable", action="store_true", default=argparse.SUPPRESS, help="Run in portable USB mode")
     desktop_parser.add_argument("--auto", action="store_true", help="Automatically scan laptop first and open directly on the results")
     desktop_parser.add_argument("--claim-model", help="Seller's advertised laptop model (with --auto)")
     desktop_parser.add_argument("--claim-ram", type=float, help="Seller's advertised RAM in GiB (with --auto)")
@@ -84,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     desktop_parser.add_argument("--lens", choices=("buyer", "expert"), default="buyer", help="Initial Desktop lens (default: buyer)")
     desktop_parser.add_argument("--no-browser", action="store_true", help="Start desktop local service without opening a window")
     desktop_parser.add_argument("--install", action="store_true", help="Install OS Desktop / Application Menu shortcut and exit")
+    desktop_parser.add_argument("--allow-remote", action="store_true", help="Explicitly allow non-loopback host binding")
 
     # 3. Analyze Command (Snapshot File Analysis)
     analyze_parser = subparsers.add_parser("analyze", help="Analyze a pre-recorded snapshot JSON file")
@@ -106,16 +108,11 @@ def build_parser() -> argparse.ArgumentParser:
     tui_parser.add_argument("--ascii", action="store_true", help="ASCII-only glyphs for legacy consoles")
     tui_parser.add_argument("--lens", choices=("auto", "expert", "pixel"), default="auto", help="UI lens preference")
     tui_parser.add_argument("--auto", action="store_true", help="Immediately run a live hardware scan on TUI startup")
-    tui_parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
+    tui_parser.add_argument("--portable", action="store_true", default=argparse.SUPPRESS, help="Run in portable USB mode")
 
     # Global flags
-    parser.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
+    parser.add_argument("--portable", action="store_true", help="Run in portable USB mode")
     parser.add_argument("--no-browser", action="store_true", help="Do not automatically launch web browser on startup")
-
-    # Backwards compatibility flags for `xflash <snapshot.json>`
-    parser.add_argument("legacy_snapshot", nargs="?", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--format", choices=("terminal", "json", "html"), default="terminal", help=argparse.SUPPRESS)
-    parser.add_argument("--output", type=Path, help=argparse.SUPPRESS)
 
     return parser
 
@@ -246,12 +243,18 @@ def _build_auto_direction(snapshot: dict[str, Any], report: dict[str, Any]) -> t
 
     battery = snapshot.get("battery") or {}
     bat_health = battery.get("health_pct")
-    bat_wear = max(0.0, 100.0 - float(bat_health)) if isinstance(bat_health, (int, float)) else None
+    design, full = battery.get("design_capacity_mwh"), battery.get("full_charge_capacity_mwh")
+    if type(design) in (int, float) and type(full) in (int, float) and 0 <= full <= design and design > 0:
+        bat_health = 100 * full / design
+    bat_wear = 100 - bat_health if type(bat_health) in (int, float) and 0 <= bat_health <= 100 else None
     devices = (snapshot.get("storage") or {}).get("devices") or []
-    media_errors = sum(int(d.get("media_errors") or 0) for d in devices if isinstance(d, dict) and d.get("media_errors"))
+    counters = [d.get("media_errors") for d in devices if isinstance(d, dict)]
+    valid = [n for n in counters if type(n) is int and n >= 0]
+    media_errors = sum(valid) if valid and (len(valid) == len(devices) or any(valid)) else None
     coverage = report.get("coverage") or {}
-    ram_match = coverage.get("memory_capacity_claim") not in ("high", "warning")
-    storage_match = coverage.get("storage_capacity_claim") not in ("high", "warning")
+    comparisons = {"passed": True, "high": False, "warning": False}
+    ram_match = comparisons.get(coverage.get("memory_capacity_claim"))
+    storage_match = comparisons.get(coverage.get("storage_capacity_claim"))
     claims = snapshot.get("claims") or {}
     asking = claims.get("asking_price") if claims.get("asking_price") is not None else claims.get("price")
 
@@ -260,7 +263,7 @@ def _build_auto_direction(snapshot: dict[str, Any], report: dict[str, Any]) -> t
         ram_match=ram_match,
         storage_match=storage_match,
         battery_wear_pct=bat_wear,
-        thermal_throttling=False,
+        thermal_throttling=None,
         media_errors=media_errors,
         asking_price=float(asking) if isinstance(asking, (int, float)) else None,
     )
@@ -324,7 +327,7 @@ def _run_auto_command(args: argparse.Namespace) -> int:
     print(f" Saved JSON Report : {json_path}")
     print(f" Saved SQLite DB   : {db_path}")
     print(f" Explore in TUI    : xflash tui --session {session_id}" + (" --portable" if portable else ""))
-    print(f" Open Web UI       : xflash serve" + (" --portable" if portable else ""))
+    print(" Open Web UI       : xflash serve" + (" --portable" if portable else ""))
     print("=" * 72)
 
     if getattr(args, "open_web", False):
@@ -352,6 +355,12 @@ def main(argv: list[str] | None = None) -> int:
 
     argv = list(sys.argv[1:] if argv is None else argv)
 
+    # Keep the original laptop-inspector <file.json> entry point offline.
+    if argv and not argv[0].startswith("-") and argv[0].lower().endswith(".json"):
+        argv.insert(0, "analyze")
+    if argv[:2] == ["--portable", "--auto"]:
+        argv[1] = "auto"
+
     # `xflash [--portable] tui ...`: the TUI owns its own flags, so give it everything after `tui`.
     for i, token in enumerate(argv):
         if token == "tui":
@@ -372,21 +381,43 @@ def main(argv: list[str] | None = None) -> int:
         return _run_auto_command(args)
 
     if args.subcommand == "serve":
+        from .web.server import _is_loopback_host
+        allow_remote = bool(getattr(args, "allow_remote", False))
+        if not allow_remote and not _is_loopback_host(args.host):
+            print(
+                f"error: refusing non-loopback host '{args.host}' without --allow-remote (Xflash API is unauthenticated).",
+                file=sys.stderr,
+            )
+            return 2
+        if allow_remote and not _is_loopback_host(args.host):
+            print(
+                f"WARNING: binding unauthenticated Xflash dashboard to non-loopback host '{args.host}'.",
+                file=sys.stderr,
+            )
         run_server(
             host=args.host,
             port=args.port,
             portable=is_portable,
             open_browser=not no_browser,
+            allow_remote=allow_remote,
         )
         return 0
 
     if args.subcommand in ("desktop", "app", "gui"):
         from .desktop import install_desktop_shortcut, run_desktop_app
+        from .web.server import _is_loopback_host
         if getattr(args, "install", False):
             dest = install_desktop_shortcut(portable=is_portable)
             if sys.stdout is not None:
                 print(f"Installed Xflash Desktop shortcut: {dest}")
             return 0
+        allow_remote = bool(getattr(args, "allow_remote", False))
+        if not allow_remote and not _is_loopback_host(args.host):
+            print(
+                f"error: refusing non-loopback host '{args.host}' without --allow-remote.",
+                file=sys.stderr,
+            )
+            return 2
         return run_desktop_app(
             host=args.host,
             port=args.port,
@@ -398,12 +429,6 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     if args.subcommand == "analyze":
-        return _run_scan_command(args)
-
-    # Legacy syntax: `xflash <snapshot.json>`
-    snapshot_path = getattr(args, "snapshot", None) or args.legacy_snapshot
-    if snapshot_path:
-        args.snapshot = snapshot_path
         return _run_scan_command(args)
 
     # If no subcommand provided: launch Desktop app window cleanly

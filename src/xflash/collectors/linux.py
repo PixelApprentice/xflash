@@ -5,12 +5,22 @@ import json
 import os
 import platform
 import re
-import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .inventory import Inventory
 from .base import safe_exec
+
+
+def _tool_state(result):
+    if result.timed_out:
+        return "timed_out"
+    if result.returncode == 126 or "permission denied" in result.stderr.lower():
+        return "permission_denied"
+    if result.returncode == 127:
+        return "unsupported"
+    return "available" if result.returncode == 0 and result.stdout else "unavailable"
 
 
 def _read_int(path: Path) -> int | None:
@@ -113,8 +123,11 @@ def _parse_edid(edid_bytes: bytes) -> dict[str, Any] | None:
         return None
 
 
-class LinuxCollector:
+class LinuxCollector(Inventory):
     """Read-only hardware collector for Linux systems."""
+
+    platform_id = "linux"
+    workers = 8
 
     def __init__(
         self,
@@ -207,14 +220,13 @@ class LinuxCollector:
 
         try:
             for line in meminfo.read_text(encoding="utf-8").splitlines():
-                if line.startswith("MemTotal:"):
-                    parts = line.split()
-                    if len(parts) >= 2:
-                        total_bytes = int(parts[1]) * 1024
-                elif line.startswith("MemAvailable:"):
-                    parts = line.split()
-                    if len(parts) >= 2:
-                        available_bytes = int(parts[1]) * 1024
+                match = re.fullmatch(r"(MemTotal|MemAvailable):\s+([0-9]{1,18})\s+kB\s*", line)
+                if match:
+                    size = int(match[2]) * 1024
+                    if match[1] == "MemTotal":
+                        total_bytes = size or None
+                    else:
+                        available_bytes = size
         except (OSError, ValueError):
             pass
 
@@ -229,6 +241,9 @@ class LinuxCollector:
         dmi_id = self.sysfs / "class" / "dmi" / "id"
         vendor = _read_str(dmi_id / "sys_vendor")
         model = _read_str(dmi_id / "product_name") or _read_str(dmi_id / "product_version")
+        if not model:
+            board = _read_str(self.sysfs / "firmware/devicetree/base/model")
+            model = board.rstrip("\x00") if board else None
         bios_version = _read_str(dmi_id / "bios_version")
         bios_date = _read_str(dmi_id / "bios_date")
 
@@ -237,7 +252,7 @@ class LinuxCollector:
             "model": model or "Unknown Linux Host",
             "bios_version": bios_version,
             "bios_date": bios_date,
-            "os_name": platform.system(),
+            "os_name": "Linux",
             "kernel_release": platform.release(),
             "architecture": platform.machine(),
         }
@@ -282,29 +297,27 @@ class LinuxCollector:
 
                     # Safely probe smartctl if executable exists (least privilege first)
                     smart_res = safe_exec(["smartctl", "--json=c", "-x", dev_path], timeout_seconds=4.0)
-                    if (smart_res.returncode not in (0, 4) or not smart_res.stdout) and os.name == "posix":
-                        # Try non-interactive least-privilege sudo -n if permission was denied
-                        smart_res = safe_exec(["sudo", "-n", "smartctl", "--json=c", "-x", dev_path], timeout_seconds=4.0)
-
+                    dev_entry["health_availability"] = _tool_state(smart_res)
                     if smart_res.returncode in (0, 4) and smart_res.stdout:
                         try:
                             smart_data = json.loads(smart_res.stdout)
+                            if not isinstance(smart_data, dict):
+                                raise ValueError("Invalid SMART data")
                             dev_entry = self._parse_smartctl_json(dev_entry, smart_data)
-                        except json.JSONDecodeError:
-                            pass
+                        except ValueError:
+                            dev_entry["health_availability"] = "parse_error"
                     elif protocol == "nvme" and os.name == "posix":
                         # Fallback to nvme-cli if smartctl is not available (supports nvme-cli v2 & v1 unprivileged first)
                         nvme_res = safe_exec(["nvme", "log", "smart", dev_path, "-o", "json"], timeout_seconds=3.0)
                         if nvme_res.returncode != 0 or not nvme_res.stdout:
                             nvme_res = safe_exec(["nvme", "smart-log", dev_path, "-o", "json"], timeout_seconds=3.0)
-                        if nvme_res.returncode != 0 or not nvme_res.stdout:
-                            nvme_res = safe_exec(["sudo", "-n", "nvme", "log", "smart", dev_path, "-o", "json"], timeout_seconds=3.0)
-                        if nvme_res.returncode != 0 or not nvme_res.stdout:
-                            nvme_res = safe_exec(["sudo", "-n", "nvme", "smart-log", dev_path, "-o", "json"], timeout_seconds=3.0)
-
+                        if dev_entry["health_availability"] != "permission_denied":
+                            dev_entry["health_availability"] = _tool_state(nvme_res)
                         if nvme_res.returncode == 0 and nvme_res.stdout:
                             try:
                                 nvme_data = json.loads(nvme_res.stdout)
+                                if not isinstance(nvme_data, dict):
+                                    raise ValueError("Invalid NVMe data")
                                 if "percent_used" in nvme_data:
                                     dev_entry["nvme_percentage_used"] = nvme_data["percent_used"]
                                 if "critical_warning" in nvme_data:
@@ -317,9 +330,9 @@ class LinuxCollector:
                                     dev_entry["power_cycles"] = nvme_data["power_cycles"]
                                 if "avail_spare" in nvme_data:
                                     dev_entry["available_spare"] = nvme_data["avail_spare"]
-                                dev_entry["self_test_status"] = "clean"
-                            except json.JSONDecodeError:
-                                pass
+                                dev_entry["health_availability"] = "available" if nvme_data else "unavailable"
+                            except ValueError:
+                                dev_entry["health_availability"] = "parse_error"
 
                     # If temperature is still missing for NVMe, probe sysfs hwmon
                     if protocol == "nvme" and "temperature_c" not in dev_entry:
@@ -365,12 +378,13 @@ class LinuxCollector:
 
         # Self-test and overall smart status
         smart_status = data.get("smart_status")
-        if isinstance(smart_status, dict) and "passed" in smart_status:
-            dev["self_test_status"] = "clean" if smart_status["passed"] else "failing"
-        else:
-            test_status = (data.get("ata_smart_data") or {}).get("self_test", {}).get("status", {})
-            if isinstance(test_status, dict) and "string" in test_status:
-                dev["self_test_status"] = test_status["string"]
+        if isinstance(smart_status, dict) and isinstance(smart_status.get("passed"), bool):
+            dev["smart_passed"] = smart_status["passed"]
+        status = data.get("ata_smart_data")
+        for field in ("self_test", "status", "string"):
+            status = status.get(field) if isinstance(status, dict) else None
+        if isinstance(status, str):
+            dev["self_test_status"] = status
 
         return dev
 
@@ -378,7 +392,7 @@ class LinuxCollector:
         """Collect CPU processor model, core count, thread count, and frequency."""
         cpuinfo = self.proc / "cpuinfo"
         model_name = "Unknown CPU"
-        cores = 1
+        cores = None
         threads = 0
         freq_mhz = None
 
@@ -387,13 +401,13 @@ class LinuxCollector:
                 for line in cpuinfo.read_text(encoding="utf-8").splitlines():
                     if ":" in line:
                         k, v = [x.strip() for x in line.split(":", 1)]
-                        if k == "model name" and model_name == "Unknown CPU":
+                        if k in ("model name", "Processor", "cpu model", "uarch") and model_name == "Unknown CPU":
                             model_name = v
                         elif k == "processor":
                             threads += 1
-                        elif k == "cpu cores" and cores == 1:
+                        elif k == "cpu cores" and cores is None:
                             try:
-                                cores = int(v)
+                                cores = int(v) if v.isdigit() and int(v) > 0 else None
                             except ValueError:
                                 pass
                         elif k == "cpu MHz" and freq_mhz is None:
@@ -405,9 +419,7 @@ class LinuxCollector:
             pass
 
         if threads == 0:
-            threads = os.cpu_count() or 1
-        if cores == 1 and threads > 1:
-            cores = threads
+            threads = os.cpu_count()
 
         return {
             "model": model_name,
@@ -587,7 +599,7 @@ class LinuxCollector:
 
         avg_temp = round(sum(z["temp_c"] for z in zones) / len(zones), 1) if zones else None
         max_temp = max((z["temp_c"] for z in zones), default=None)
-        cpu_temp = max(cpu_temps) if cpu_temps else max_temp
+        cpu_temp = max(cpu_temps) if cpu_temps else None
 
         return {
             "zones": zones,
@@ -735,6 +747,8 @@ class LinuxCollector:
         os_release: dict[str, str] = {}
         try:
             release_path = self.etc / "os-release"
+            if not release_path.is_file():
+                release_path = self.etc.parent / "usr/lib/os-release"
             if release_path.is_file():
                 for line in release_path.read_text(encoding="utf-8").splitlines():
                     if "=" in line:
@@ -743,7 +757,7 @@ class LinuxCollector:
         except OSError:
             pass
 
-        result["os_name"] = os_release.get("NAME") or platform.system()
+        result["os_name"] = os_release.get("NAME") or "Linux"
         result["os_version"] = os_release.get("VERSION") or os_release.get("VERSION_ID") or platform.release()
         result["os_id"] = os_release.get("ID", "linux")
         result["os_pretty_name"] = os_release.get("PRETTY_NAME") or result["os_name"]
@@ -756,7 +770,7 @@ class LinuxCollector:
 
         # --- Boot Firmware: UEFI vs BIOS/MBR ---
         efi_path = self.sysfs / "firmware" / "efi"
-        result["boot_firmware"] = "UEFI" if efi_path.is_dir() else "BIOS/MBR"
+        result["boot_firmware"] = "UEFI" if efi_path.is_dir() else "unknown"
 
         # --- Root Filesystem Type ---
         result["root_fs_type"] = "unknown"
@@ -981,122 +995,7 @@ class LinuxCollector:
         try:
             target_file.write_text(f"{profile}\n", encoding="utf-8")
             return {"success": True, "new_profile": profile, "method": "direct_sysfs"}
+        except PermissionError:
+            return {"success": False, "error": "Permission denied changing ACPI profile"}
         except OSError:
-            pass
-
-        # 2. Fallback to sudo -n tee (least-privilege passwordless root)
-        import subprocess
-
-        try:
-            sub = subprocess.run(
-                ["sudo", "-n", "tee", str(target_file)],
-                input=f"{profile}\n".encode("utf-8"),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=2.0,
-            )
-            if sub.returncode == 0:
-                return {"success": True, "new_profile": profile, "method": "sudo_acpi"}
-            return {"success": False, "error": f"Permission denied (exit code {sub.returncode})"}
-        except Exception as exc:
-            return {"success": False, "error": str(exc)}
-
-    def probe_host_specs(self) -> dict[str, Any]:
-        """Generate a complete hardware telemetry report for instant auto-detection (concurrent & ultra-fast)."""
-        from concurrent.futures import ThreadPoolExecutor
-
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            f_sys = ex.submit(self.collect_system)
-            f_cpu = ex.submit(self.collect_cpu)
-            f_gpu = ex.submit(self.collect_gpu)
-            f_mem = ex.submit(self.collect_memory)
-            f_sto = ex.submit(self.collect_storage)
-            f_bat = ex.submit(self.collect_battery)
-            f_dis = ex.submit(self.collect_display)
-            f_ac = ex.submit(self.collect_ac_adapter)
-            f_thm = ex.submit(self.collect_thermals)
-            f_prt = ex.submit(self.collect_ports)
-            f_net = ex.submit(self.collect_network)
-            f_ext = ex.submit(self.collect_system_extended)
-            f_fan = ex.submit(self.collect_fans)
-            f_pro = ex.submit(self.get_fan_profiles)
-
-        def _safe_res(fut, default=None):
-            try:
-                return fut.result()
-            except Exception:
-                return default
-
-        mem = _safe_res(f_mem, {}) or {}
-        total_bytes = mem.get("total_bytes") or 0
-        total_gib = round(total_bytes / (1024 ** 3), 1) if total_bytes else 0
-
-        return {
-            "system": _safe_res(f_sys, {}),
-            "cpu": _safe_res(f_cpu, {}),
-            "gpu": _safe_res(f_gpu, {}),
-            "memory": {
-                **mem,
-                "total_gib": total_gib,
-            },
-            "storage": _safe_res(f_sto, {"devices": []}),
-            "battery": _safe_res(f_bat, None),
-            "display": _safe_res(f_dis, None),
-            "ac_adapter": _safe_res(f_ac, None),
-            "thermals": _safe_res(f_thm, {"zones": []}),
-            "ports": _safe_res(f_prt, {"usb": [], "display_ports": []}),
-            "network": _safe_res(f_net, {"adapters": []}),
-            "system_extended": _safe_res(f_ext, {}),
-            "fans": _safe_res(f_fan, {"fans": []}),
-            "fan_profiles": _safe_res(f_pro, {"supported": False}),
-        }
-
-    def collect_snapshot(self, claims: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Produce a normalized inspection snapshot dictionary ready for analysis (concurrent & ultra-fast)."""
-        from concurrent.futures import ThreadPoolExecutor
-
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            f_sys = ex.submit(self.collect_system)
-            f_cpu = ex.submit(self.collect_cpu)
-            f_gpu = ex.submit(self.collect_gpu)
-            f_dis = ex.submit(self.collect_display)
-            f_ac = ex.submit(self.collect_ac_adapter)
-            f_thm = ex.submit(self.collect_thermals)
-            f_bat = ex.submit(self.collect_battery)
-            f_sto = ex.submit(self.collect_storage)
-            f_mem = ex.submit(self.collect_memory)
-            f_prt = ex.submit(self.collect_ports)
-            f_net = ex.submit(self.collect_network)
-            f_ext = ex.submit(self.collect_system_extended)
-            f_fan = ex.submit(self.collect_fans)
-            f_pro = ex.submit(self.get_fan_profiles)
-
-        def _safe_res(fut, default=None):
-            try:
-                return fut.result()
-            except Exception:
-                return default
-
-        now = datetime.now(timezone.utc)
-        return {
-            "schema_version": "1.0",
-            "inspection": {
-                "id": f"LINUX-COLLECT-{int(now.timestamp())}-{secrets.token_hex(2)}",
-                "collected_at": now.isoformat(),
-            },
-            "system": _safe_res(f_sys, {"vendor": "Unknown", "model": "Unknown Linux Host"}),
-            "cpu": _safe_res(f_cpu, {"model": "Unknown CPU", "cores": 1, "threads": 1}),
-            "gpu": _safe_res(f_gpu, {"model": "Unknown GPU"}),
-            "display": _safe_res(f_dis, None),
-            "ac_adapter": _safe_res(f_ac, None),
-            "thermals": _safe_res(f_thm, {"zones": []}),
-            "claims": claims or {},
-            "battery": _safe_res(f_bat, None),
-            "storage": _safe_res(f_sto, {"devices": []}),
-            "memory": _safe_res(f_mem, {"total_bytes": None, "available_bytes": None}),
-            "ports": _safe_res(f_prt, {"usb": [], "display_ports": []}),
-            "network": _safe_res(f_net, {"adapters": []}),
-            "system_extended": _safe_res(f_ext, {}),
-            "fans": _safe_res(f_fan, {"fans": []}),
-            "fan_profiles": _safe_res(f_pro, {"supported": False}),
-        }
+            return {"success": False, "error": "Could not change ACPI profile"}

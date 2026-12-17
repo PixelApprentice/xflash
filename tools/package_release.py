@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -27,10 +27,13 @@ REQUIRED_IN_WHEEL = (
     "xflash/tui/app.py",
     "xflash/tui/cli.py",
     "xflash/tui/pscreens.py",
+    "xflash/collectors/inventory.py",
+    "xflash/collectors/macos.py",
     "xflash/collectors/linux.py",
     "xflash/collectors/windows.py",
     "xflash/web/static/index.html",
     "xflash/web/static/lite.html",
+    "xflash/web/static/lite.js",
     "xflash/web/static/favicon.svg",
 )
 
@@ -46,21 +49,13 @@ FORBIDDEN_PREFIXES = (
 )
 
 
-def _find_build_python() -> str:
-    """Return a Python executable that has the `build` module (or fall back to sys.executable)."""
-    if importlib.util.find_spec("build") is not None:
-        return sys.executable
-    for candidate in (shutil.which("python3"), shutil.which("python")):
-        if not candidate:
-            continue
-        probe = subprocess.run(
-            [candidate, "-c", "import build, setuptools"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        if probe.returncode == 0:
-            return candidate
-    return sys.executable
+def stage_sources(root: Path, stage: Path) -> None:
+    """Build only current sources, independent of stale setuptools caches."""
+    stage.mkdir(parents=True, exist_ok=True)
+    for name in ("pyproject.toml", "MANIFEST.in", "LICENSE", "README.md"):
+        shutil.copy2(root / name, stage / name)
+    shutil.copytree(root / "src/xflash", stage / "src/xflash",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*.sqlite3*"))
 
 
 def _sha256(path: Path) -> str:
@@ -118,25 +113,20 @@ def package_release(out_dir: Path, clean: bool = True, verify_only: bool = False
                 for existing in out_dir.glob(pattern):
                     existing.unlink()
 
-        py = _find_build_python()
-        has_build = subprocess.run(
-            [py, "-c", "import build"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        ).returncode == 0
-
-        if has_build:
-            cmd = [py, "-m", "build", "--wheel", "--sdist", "--no-isolation", "--outdir", str(out_dir), str(ROOT_DIR)]
-            res = subprocess.run(cmd)
-            if res.returncode != 0:
-                print("ERROR: python -m build failed", file=sys.stderr)
-                return res.returncode
-        else:
-            print("Notice: 'build' package unavailable; building wheel via pip wheel --no-deps", file=sys.stderr)
-            res = subprocess.run([
-                sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
-                "--wheel-dir", str(out_dir), str(ROOT_DIR),
-            ])
+        with tempfile.TemporaryDirectory(prefix="xflash-package-") as td:
+            stage = Path(td)
+            stage_sources(ROOT_DIR, stage)
+            # The checkout's build/ directory can be mistaken for the build module.
+            probe = subprocess.run([sys.executable, "-c", "from build import ProjectBuilder"],
+                                   cwd=stage, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if probe.returncode == 0:
+                cmd = [sys.executable, "-m", "build", "--wheel", "--sdist", "--no-isolation",
+                       "--outdir", str(out_dir.resolve()), "."]
+            else:
+                print("Notice: build unavailable, building the wheel only.", file=sys.stderr)
+                cmd = [sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
+                       "--wheel-dir", str(out_dir.resolve()), "."]
+            res = subprocess.run(cmd, cwd=stage)
             if res.returncode != 0:
                 return res.returncode
 

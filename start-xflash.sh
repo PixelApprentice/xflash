@@ -1,10 +1,10 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # ============================================================================
-# Xflash Laptop Diagnostics - Linux Quick Launcher
+# Xflash Laptop Diagnostics - Linux and macOS Quick Launcher
 # ============================================================================
 # Check before you pay · Zero-install standalone USB launcher
 # ============================================================================
 set -e
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "$SCRIPT_DIR/run-portable.sh" "$@"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+exec sh "$SCRIPT_DIR/run-portable.sh" "$@"

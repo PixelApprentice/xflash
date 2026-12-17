@@ -15,7 +15,7 @@ class WindowsCollectorTests(unittest.TestCase):
                 "DesignCapacity": 50000,
                 "FullChargeCapacity": 45000,
                 "EstimatedChargeRemaining": 90,
-                "BatteryStatus": 2,  # charging
+                "BatteryStatus": 6,  # charging
             }
             return CommandResult(args=args, returncode=0, stdout=json.dumps(data), stderr="", duration_seconds=0.05)
 
@@ -90,6 +90,7 @@ class WindowsCollectorTests(unittest.TestCase):
         collector = WindowsCollector(executor=mock_executor)
         thermals = collector.collect_thermals()
 
+        self.assertIsNone(thermals["cpu_temp_c"])
         self.assertEqual(thermals["max_temp_c"], 50.0)
         self.assertEqual(thermals["average_temp_c"], 47.5)
         self.assertEqual(len(thermals["zones"]), 2)
@@ -124,6 +125,7 @@ class WindowsCollectorTests(unittest.TestCase):
         self.assertIsNotNone(battery)
         self.assertEqual(battery["cycle_count"], 185)
         self.assertEqual(battery["status"], "Not charging")
+        self.assertFalse(battery["is_charging"])
         self.assertEqual(battery["health_pct"], 90.0)
 
     def test_collect_storage_devices_and_reliability_counters(self):
@@ -147,10 +149,13 @@ class WindowsCollectorTests(unittest.TestCase):
         d = storage["devices"][0]
         self.assertEqual(d["model"], "SAMSUNG MZVL2512HCJQ-00BL7")
         self.assertEqual(d["protocol"], "nvme")
-        self.assertEqual(d["nvme_percentage_used"], 8)
+        self.assertEqual(d["windows_reliability"]["Wear"], 8)
+        self.assertIsNone(d["nvme_percentage_used"])
+        self.assertIsNone(d["nvme_critical_warning"])
+        self.assertEqual(d["self_test_status"], "unverified")
         self.assertEqual(d["temperature_c"], 38)
         self.assertEqual(d["power_on_hours"], 4500)
-        self.assertEqual(d["media_errors"], 0)
+        self.assertIsNone(d["media_errors"])
 
     def test_collect_ac_adapter(self):
         def mock_executor(args, timeout):
@@ -228,11 +233,11 @@ class WindowsCollectorTests(unittest.TestCase):
         self.assertEqual(sess.verdict_status.value, "pass")
         bay_names = [b.name for b in sess.bays]
         self.assertEqual(bay_names, ["BAT", "SSD", "MEM", "CPU", "FAN", "DSP"])
-        # Both BAT and SSD bays must be Status.PASS
+        # CIM reliability counters do not establish drive integrity.
         bat_bay = next(b for b in sess.bays if b.name == "BAT")
         ssd_bay = next(b for b in sess.bays if b.name == "SSD")
         self.assertEqual(bat_bay.status.value, "pass")
-        self.assertEqual(ssd_bay.status.value, "pass")
+        self.assertEqual(ssd_bay.status.value, "unsure")
 
     def test_windows_10_acpi_battery_fallback_and_normalized_probe(self):
         def mock_win10_exec(args, timeout):

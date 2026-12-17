@@ -1,5 +1,6 @@
 """Unit tests for the CPU thermal dissipation benchmark module."""
 import unittest
+from unittest.mock import patch
 from xflash.benchmark import run_cpu_pulse
 
 
@@ -28,6 +29,18 @@ class MockCollector:
 
 
 class BenchmarkTests(unittest.TestCase):
+    def setUp(self):
+        worker = patch("xflash.benchmark.subprocess.Popen")
+        self.worker = worker.start()
+        self.worker.return_value.poll.return_value = None
+        self.worker.return_value.wait.return_value = 0
+        self.addCleanup(worker.stop)
+
+    def test_failed_worker_is_inconclusive(self):
+        self.worker.return_value.wait.return_value = 1
+        result = run_cpu_pulse(1, MockCollector(), 1)
+        self.assertIn("INCONCLUSIVE", result["status"])
+
     def test_run_cpu_pulse_returns_valid_metrics(self):
         collector = MockCollector(start_temp=42.0, peak_temp=48.0)
         res = run_cpu_pulse(duration_seconds=1.0, collector=collector, worker_count=1)
@@ -39,22 +52,26 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIn("thermal_ramp_rate", res)
         self.assertIn("status", res)
         self.assertTrue(res["sensor_available"])
-        self.assertFalse(res["throttle_detected"])
+        self.assertIsNone(res["throttle_detected"])
+        compile(self.worker.call_args.args[0][2], "<pulse>", "exec")
         self.assertGreaterEqual(res["peak_temp_c"], res["initial_temp_c"])
 
-    def test_run_cpu_pulse_detects_throttling_above_95c(self):
+    def test_run_cpu_pulse_stops_at_temperature_limit(self):
         collector = MockCollector(start_temp=90.0, peak_temp=96.5)
         res = run_cpu_pulse(duration_seconds=1.0, collector=collector, worker_count=1)
 
-        self.assertTrue(res["throttle_detected"])
-        self.assertIn("throttling", res["status"].lower())
+        self.assertIsNone(res["throttle_detected"])
+        self.worker.return_value.kill.assert_called_once()
+        self.assertIn("temperature", res["status"].lower())
 
     def test_run_cpu_pulse_without_collector_reports_inconclusive(self):
         res = run_cpu_pulse(duration_seconds=1.0, collector=None, worker_count=1)
 
         self.assertFalse(res["sensor_available"])
         self.assertIn("INCONCLUSIVE", res["status"])
-        self.assertEqual(res["temp_rise_c"], 0.0)
+        self.assertIsNone(res["temp_rise_c"])
+        self.assertIsNone(res["peak_temp_c"])
+        self.worker.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -52,6 +52,7 @@ def to_html(report: dict[str, Any]) -> str:
     limitations = "".join("<li>" + esc(x) + "</li>" for x in report.get("limitations", []))
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
 <title>Laptop inspection report</title><style>
 body{font:16px/1.6 "Lora",Georgia,serif;max-width:960px;margin:2rem auto;padding:0 1.25rem;color:#141413;background:#faf9f5}
 h1,h2,h3{font-family:"Poppins",Arial,sans-serif;margin-bottom:.3rem;letter-spacing:-0.02em}

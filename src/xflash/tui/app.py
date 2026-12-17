@@ -12,7 +12,6 @@ from typing import Callable, Optional
 from .backend import (Backend, CheckUpdate, NotSupported, PulseSample, ScanFailed, ScanFinished, ScanOptions,
                       ScanStarted)
 from .model import DEFAULT_BAYS, Bay, Check, Page, Session, Status
-from .screens import SCREENS
 from .theme import Theme
 from .widgets import bar, clamp, clip, pad, spark, stext, vlen
 

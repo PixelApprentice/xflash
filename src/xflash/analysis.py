@@ -1,12 +1,14 @@
 """Pure, offline anomaly analysis for normalized laptop snapshots.
 
 This module deliberately does not call the OS, execute commands, or access the network.
-Collector adapters are separate future work.
+Collector adapters live in xflash.collectors.
 """
 from __future__ import annotations
 
 from typing import Any
 import math
+
+from . import __version__
 
 SEVERITY_RANK = {"info": 0, "inconclusive": 1, "warning": 2, "high": 3, "critical": 4}
 
@@ -491,7 +493,7 @@ def compute_coverage(
         coverage["storage_capacity_claim"] = "passed"
 
     # 5. nvme_endurance
-    has_nvme_wear = devices and any(isinstance(d, dict) and "nvme_percentage_used" in d for d in devices)
+    has_nvme_wear = devices and any(isinstance(d, dict) and _finite_number(d.get("nvme_percentage_used")) for d in devices)
     if not has_nvme_wear:
         coverage["nvme_endurance"] = "skipped"
     elif any(f["code"] == "STORAGE_DATA_INVALID" and "percentage used" in f["title"] for f in findings):
@@ -504,7 +506,7 @@ def compute_coverage(
         coverage["nvme_endurance"] = "passed"
 
     # 6. nvme_critical_warning
-    has_crit_warn = devices and any(isinstance(d, dict) and "nvme_critical_warning" in d for d in devices)
+    has_crit_warn = devices and any(isinstance(d, dict) and type(d.get("nvme_critical_warning")) is int for d in devices)
     if not has_crit_warn:
         coverage["nvme_critical_warning"] = "skipped"
     elif any(f["code"] == "STORAGE_DATA_INVALID" and "critical warning" in f["title"] for f in findings):
@@ -522,6 +524,11 @@ def compute_coverage(
     elif any(c in finding_codes for c in ("STORAGE_MEDIA_ERRORS", "STORAGE_REALLOCATED_SECTORS")):
         coverage["storage_integrity"] = "warning"
     elif any(f["code"] == "STORAGE_DATA_INVALID" and "counter" in f["title"] for f in findings):
+        coverage["storage_integrity"] = "inconclusive"
+    elif not all(isinstance(d, dict) and any(
+        _finite_number(d.get(field)) for field in
+        ("media_errors", "reallocated_sectors", "pending_sectors", "uncorrectable_errors")
+    ) for d in devices):
         coverage["storage_integrity"] = "inconclusive"
     else:
         coverage["storage_integrity"] = "passed"
@@ -581,7 +588,7 @@ def analyze_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
     return {
         "report_schema_version": "1.0",
         "inspection_id": (snapshot.get("inspection") or {}).get("id"),
-        "generated_by": "xflash/3.1.0",
+        "generated_by": f"xflash/{__version__}",
         "risk_state": risk_state,
         "checks_evaluated": checks,
         "coverage": coverage,

@@ -1,3 +1,4 @@
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,7 +10,7 @@ from xflash.collectors.linux import LinuxCollector, _parse_edid
 
 class SafeExecTests(unittest.TestCase):
     def test_executes_valid_command_cleanly(self):
-        res = safe_exec(["echo", "probe-ok"])
+        res = safe_exec([sys.executable, "-c", "print('probe-ok')"])
         self.assertEqual(res.returncode, 0)
         self.assertIn("probe-ok", res.stdout)
         self.assertFalse(res.timed_out)
@@ -23,8 +24,24 @@ class SafeExecTests(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIsNotNone(res.error_message)
 
+    def test_rejects_truncated_output_from_either_pipe(self):
+        for stream in ("stdout", "stderr"):
+            with self.subTest(stream=stream):
+                cmd = [sys.executable, "-c", f"import sys; sys.{stream}.write('a' * 200000)"]
+                result = safe_exec(cmd, max_bytes=64)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertLessEqual(len(getattr(result, stream)), 64)
+                self.assertIn("limit", result.error_message)
+
+    def test_cancelled_probe_never_starts(self):
+        from threading import Event
+        cancelled = Event()
+        cancelled.set()
+        result = safe_exec(["missing-test-program"], cancel_event=cancelled)
+        self.assertIn("cancel", result.error_message)
+
     def test_enforces_timeout(self):
-        res = safe_exec(["sleep", "2"], timeout_seconds=0.1)
+        res = safe_exec([sys.executable, "-c", "import time; time.sleep(2)"], timeout_seconds=0.1)
         self.assertTrue(res.timed_out)
         self.assertNotEqual(res.returncode, 0)
 
@@ -184,7 +201,7 @@ class LinuxCollectorFixtureTests(unittest.TestCase):
         self.assertIn("cpu_bits", sysext)
         self.assertIn(sysext["cpu_bits"], (32, 64))
         self.assertIn("boot_firmware", sysext)
-        self.assertIn(sysext["boot_firmware"], ("UEFI", "BIOS/MBR"))
+        self.assertIn(sysext["boot_firmware"], ("UEFI", "unknown"))
         self.assertIn("os_name", sysext)
 
     def test_collect_system_extended_with_fixture_os_release(self):
@@ -335,7 +352,7 @@ class LinuxCollectorFixtureTests(unittest.TestCase):
                 ext = col.collect_system_extended()
                 self.assertEqual(ext["os_id"], os_id)
                 self.assertEqual(ext["os_pretty_name"], pretty)
-                self.assertEqual(ext["boot_firmware"], "UEFI" if is_uefi else "BIOS/MBR")
+                self.assertEqual(ext["boot_firmware"], "UEFI" if is_uefi else "unknown")
                 self.assertEqual(ext["root_fs_type"], "ext4")
                 self.assertEqual(ext["os_install_source"], log_file.name)
 

@@ -45,7 +45,7 @@ class CLITests(unittest.TestCase):
 
     def test_format_terminal_report_output_sections(self):
         output = format_terminal_report(self.sample_snapshot, self.sample_report, use_color=False)
-        self.assertIn("XFLASH HARDWARE ASSURANCE", output)
+        self.assertIn("Xflash Laptop Diagnostics", output)
         self.assertIn("VERDICT:", output)
         self.assertIn("HARDWARE SPECIFICATIONS & RECONCILIATION", output)
         self.assertIn("Model:", output)
@@ -80,8 +80,14 @@ class CLITests(unittest.TestCase):
         # Should return 0 or 1 based on findings
         self.assertIn(exit_code, (0, 1))
         out = f.getvalue()
-        self.assertIn("XFLASH HARDWARE ASSURANCE", out)
+        self.assertIn("Xflash Laptop Diagnostics", out)
         self.assertIn("Example Laptop 14", out)
+
+    def test_legacy_snapshot_analyzes_without_probing(self):
+        with patch("xflash.cli._collect_live_or_fallback") as probe, patch("sys.stdout", new_callable=io.StringIO) as output:
+            self.assertEqual(main([str(FIXTURE_PATH), "--format", "json"]), 0)
+            self.assertEqual(json.loads(output.getvalue()), self.sample_report)
+            probe.assert_not_called()
 
     def test_cli_analyze_json_format(self):
         f = io.StringIO()
@@ -123,7 +129,8 @@ class CLITests(unittest.TestCase):
 
     def test_cli_tui_subcommand_once_live_battery(self):
         f = io.StringIO()
-        with patch("sys.stdout", f):
+        battery = {"design_capacity_mwh": 50000, "full_charge_capacity_mwh": 45000}
+        with patch("sys.stdout", f), patch("xflash.tui.real._collect", return_value={"battery": battery}):
             exit_code = main(["tui", "--once", "battery", "--no-color", "--ascii"])
         self.assertEqual(exit_code, 0)
         out = f.getvalue()
@@ -176,7 +183,7 @@ class CLITests(unittest.TestCase):
         with patch("sys.stdout", f):
             rc = main(["tui", "--portable", "--once", "home", "--no-color", "--ascii"])
         self.assertEqual(rc, 0)
-        self.assertIn("portable (zero-trace)", f.getvalue())
+        self.assertIn("portable (local files)", f.getvalue())
 
     def test_cli_auto_command_portable_exports_reports_and_direction(self):
         import tempfile

@@ -9,11 +9,20 @@ import re
 from typing import Any
 
 SENSITIVE_KEY_PATTERN = re.compile(
-    r"serial|uuid|host_?name|user_?name|wwn|imei|(^|_)mac(_addr(ess)?)?($|_)",
+    r"serial|uuid|host_?name|user_?name|wwn|imei|machine_?id|nguid|eui_?64|(^|_)mac(_addr(ess)?)?($|_)",
     re.IGNORECASE,
 )
 
 SAFE_SESSION_ID_PATTERN = re.compile(r"[^A-Za-z0-9._-]+")
+_ANSI_OR_CTRL_RE = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]|[\x00-\x08\x0b-\x1f\x7f-\x9f]"
+)
+
+
+def sanitize_terminal_text(value: Any) -> str:
+    """Strip ANSI escape sequences and control characters from untrusted terminal text."""
+    text = "" if value is None else str(value)
+    return _ANSI_OR_CTRL_RE.sub("", text)
 
 
 def sanitize_session_id(raw: Any, fallback: str = "INSP-SESSION") -> str:

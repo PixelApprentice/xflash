@@ -6,30 +6,33 @@ Non-destructive, local-only, read-only.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 import os
 import platform
 import re
-import secrets
 import shutil
 from typing import Any, Callable
 
+from .inventory import Inventory
 from .base import CommandResult, safe_exec
 
 
 def _find_powershell() -> str:
-    """Resolve Windows PowerShell or pwsh executable across Win10/11 environments."""
-    for candidate in ("powershell.exe", "pwsh.exe", "pwsh"):
-        resolved = shutil.which(candidate)
-        if resolved:
-            return resolved
+    """Resolve Windows PowerShell or pwsh executable across Win10/11 environments (system path first)."""
     sys_root = os.environ.get("SystemRoot", r"C:\Windows")
     win_ps = os.path.join(sys_root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     if os.path.isfile(win_ps):
         return win_ps
-    return "powershell.exe"
+    prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+    pwsh7 = os.path.join(prog_files, "PowerShell", "7", "pwsh.exe")
+    if os.path.isfile(pwsh7):
+        return pwsh7
+    for candidate in ("powershell.exe", "pwsh.exe", "pwsh"):
+        resolved = shutil.which(candidate)
+        if resolved:
+            return resolved
+    return win_ps
 
 
 def _parse_windows_install_date(raw_val: Any) -> datetime | None:
@@ -62,8 +65,8 @@ def _run_ps_json(cmd: str, timeout: float = 6.0, executor: Callable[[list[str], 
     """Execute a PowerShell command returning JSON-serialized output."""
     exec_fn = executor or (lambda args, to: safe_exec(args, timeout_seconds=to))
     ps_exe = "powershell.exe" if executor is not None else _find_powershell()
-    full_cmd = f"$ProgressPreference = 'SilentlyContinue'; try {{ {cmd} | ConvertTo-Json -Compress -Depth 4 }} catch {{ '' }}"
-    args = [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", full_cmd]
+    full_cmd = f"[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $ProgressPreference = 'SilentlyContinue'; try {{ {cmd} | ConvertTo-Json -Compress -Depth 4 }} catch {{ '' }}"
+    args = [ps_exe, "-NoProfile", "-NonInteractive", "-Command", full_cmd]
     res = exec_fn(args, timeout)
     if res and getattr(res, "returncode", 1) == 0 and getattr(res, "stdout", None) and res.stdout.strip():
         try:
@@ -73,19 +76,16 @@ def _run_ps_json(cmd: str, timeout: float = 6.0, executor: Callable[[list[str], 
     return None
 
 
-class WindowsCollector:
+class WindowsCollector(Inventory):
     """Collector adapter for Windows 10, 11, and 8.1 hardware telemetry."""
+
+    platform_id = "windows"
 
     def __init__(self, executor: Callable[[list[str], float], CommandResult] | None = None) -> None:
         self._executor = executor
 
-    def _exec(self, args: list[str], timeout: float = 5.0) -> CommandResult:
-        if self._executor:
-            return self._executor(args, timeout)
-        return safe_exec(args, timeout_seconds=timeout)
-
     def _ps(self, cmd: str, timeout: float = 6.0) -> Any:
-        return _run_ps_json(cmd, timeout=timeout, executor=self._exec)
+        return _run_ps_json(cmd, timeout=timeout, executor=self._executor)
 
     def collect_battery(self) -> dict[str, Any] | None:
         """Collect battery health, cycle count, and design vs actual capacity."""
@@ -119,7 +119,7 @@ class WindowsCollector:
         if full_mwh and design_mwh and design_mwh > 0:
             health_pct = round((float(full_mwh) / float(design_mwh)) * 100.0, 1)
 
-        is_charging = status_code in (2, 6, 7, 8) if status_code is not None else None
+        is_charging = status_code in (6, 7, 8, 9) if status_code in (1, 2, 3, 6, 7, 8, 9) else None
 
         status_map = {
             1: "Discharging",
@@ -180,6 +180,7 @@ class WindowsCollector:
         bios_date = bios_item.get("ReleaseDate") or ""
 
         return {
+            "os_name": "Windows",
             "vendor": vendor,
             "model": model,
             "bios_version": bios_ver,
@@ -195,7 +196,7 @@ class WindowsCollector:
         name = (item.get("Name") or "CPU").strip()
         cores = item.get("NumberOfCores")
         threads = item.get("NumberOfLogicalProcessors")
-        freq = float(item.get("MaxClockSpeed") or 0.0)
+        freq = float(item["MaxClockSpeed"]) if item.get("MaxClockSpeed") else None
         arch_id = item.get("Architecture")
 
         arch_map = {0: "x86", 9: "x86_64", 5: "ARM", 12: "ARM64"}
@@ -231,7 +232,7 @@ class WindowsCollector:
 
         total_bytes = 0
         primary_model = "Storage Drive"
-        bus_type = "NVMe/SATA"
+        bus_type = None
 
         # Attempt to query MSFT_StorageReliabilityCounter for SMART/NVMe metrics if available
         reliability_data = self._ps(
@@ -245,10 +246,10 @@ class WindowsCollector:
                     rel_map[str(r.get("DeviceId"))] = r
 
         device_list: list[dict[str, Any]] = []
-        for i, d in enumerate(disk_list):
+        for d in disk_list:
             if isinstance(d, dict):
                 size = d.get("Size")
-                size_bytes = int(size) if size else 0
+                size_bytes = int(size) if str(size).isdigit() and int(size) > 0 else None
                 if size_bytes:
                     total_bytes += size_bytes
                 model = d.get("Model") or primary_model
@@ -263,27 +264,12 @@ class WindowsCollector:
                     "sata" if ("sata" in bus_lower or "sata" in model_lower or "ide" in bus_lower) else "storage"
                 )
 
-                dev_id = str(d.get("DeviceID") or f"PhysicalDrive{i}")
-                rel = rel_map.get(str(i)) or (rel_map.get(dev_id.split("PHYSICALDRIVE")[-1]) if "PHYSICALDRIVE" in dev_id else None)
-
-                used_pct = None
-                poh = None
-                temp_c = None
-                errs = 0
-                avail_spare = None
-                crit_warn = None
-                self_test = "unverified"
-                if rel:
-                    if rel.get("Wear") is not None and isinstance(rel.get("Wear"), (int, float)):
-                        used_pct = int(rel.get("Wear"))
-                        avail_spare = max(0, 100 - used_pct)
-                    if rel.get("PowerOnHours") is not None and isinstance(rel.get("PowerOnHours"), (int, float)):
-                        poh = int(rel.get("PowerOnHours"))
-                    if rel.get("Temperature") is not None and isinstance(rel.get("Temperature"), (int, float)):
-                        temp_c = int(rel.get("Temperature"))
-                    errs = int(rel.get("ReadErrorsTotal") or 0) + int(rel.get("WriteErrorsTotal") or 0)
-                    crit_warn = 0
-                    self_test = "clean" if errs == 0 else "errors_detected"
+                dev_id = d.get("DeviceID")
+                match = re.search(r"PHYSICALDRIVE([0-9]+)$", str(dev_id), re.I)
+                rel = rel_map.get(match[1], {}) if match else {}
+                counters = {key: rel[key] for key in (
+                    "Temperature", "PowerOnHours", "ReadErrorsTotal", "WriteErrorsTotal", "Wear"
+                ) if type(rel.get(key)) is int and rel[key] >= 0}
 
                 device_list.append({
                     "model": model,
@@ -291,16 +277,17 @@ class WindowsCollector:
                     "capacity_bytes": size_bytes,
                     "protocol": proto,
                     "source": "windows-cim:Win32_DiskDrive",
-                    "nvme_percentage_used": used_pct,
-                    "nvme_critical_warning": crit_warn,
-                    "media_errors": errs if rel else None,
-                    "power_on_hours": poh,
-                    "available_spare": avail_spare,
-                    "temperature_c": temp_c,
-                    "self_test_status": self_test,
+                    "windows_reliability": counters,
+                    "nvme_percentage_used": None,
+                    "nvme_critical_warning": None,
+                    "media_errors": None,
+                    "power_on_hours": counters.get("PowerOnHours"),
+                    "available_spare": None,
+                    "temperature_c": counters.get("Temperature"),
+                    "self_test_status": "unverified",
                 })
 
-        cap_gb = round(total_bytes / (1000 ** 3), 1) if total_bytes > 0 else None
+        cap_gb = round(total_bytes / (1000 ** 3), 1) if total_bytes > 0 and all(d["capacity_bytes"] for d in device_list) else None
 
         return {
             "devices": device_list,
@@ -308,7 +295,7 @@ class WindowsCollector:
             "capacity_gb": cap_gb,
             "bus_type": bus_type,
             "percentage_used": device_list[0].get("nvme_percentage_used") if device_list else None,
-            "media_errors": device_list[0].get("media_errors") if device_list else 0,
+            "media_errors": device_list[0].get("media_errors") if device_list else None,
             "source": "windows-cim:Win32_DiskDrive",
         }
 
@@ -318,7 +305,6 @@ class WindowsCollector:
         items = tz if isinstance(tz, list) else ([tz] if tz else [])
 
         zones: list[dict[str, Any]] = []
-        cpu_temps: list[float] = []
 
         for item in items:
             if isinstance(item, dict):
@@ -329,7 +315,6 @@ class WindowsCollector:
                     temp_c = round((float(raw_k) - 2732.0) / 10.0, 1)
                     if 0.0 <= temp_c <= 125.0:
                         zones.append({"zone": name, "type": "ACPI Thermal Zone", "temp_c": temp_c})
-                        cpu_temps.append(temp_c)
 
         avg_temp = round(sum(z["temp_c"] for z in zones) / len(zones), 1) if zones else None
         max_temp = max((z["temp_c"] for z in zones), default=None)
@@ -338,7 +323,7 @@ class WindowsCollector:
             "zones": zones,
             "average_temp_c": avg_temp,
             "max_temp_c": max_temp,
-            "cpu_temp_c": max_temp,
+            "cpu_temp_c": None,  # ACPI zones do not establish CPU sensor identity.
             "source": "windows-wmi:root/wmi/MSAcpi_ThermalZoneTemperature",
         }
 
@@ -570,98 +555,4 @@ class WindowsCollector:
         return {
             "success": False,
             "error": "ACPI platform profiles are not switchable via generic Windows APIs.",
-        }
-
-    def probe_host_specs(self) -> dict[str, Any]:
-        """Probe host hardware specs in the same normalized nested schema as LinuxCollector."""
-        with ThreadPoolExecutor(max_workers=6) as ex:
-            f_sys = ex.submit(self.collect_system)
-            f_cpu = ex.submit(self.collect_cpu)
-            f_gpu = ex.submit(self.collect_gpu)
-            f_mem = ex.submit(self.collect_memory)
-            f_sto = ex.submit(self.collect_storage)
-            f_bat = ex.submit(self.collect_battery)
-            f_dis = ex.submit(self.collect_display)
-            f_ac = ex.submit(self.collect_ac_adapter)
-            f_thm = ex.submit(self.collect_thermals)
-            f_prt = ex.submit(self.collect_ports)
-            f_net = ex.submit(self.collect_network)
-            f_ext = ex.submit(self.collect_system_extended)
-            f_fan = ex.submit(self.collect_fans)
-            f_pro = ex.submit(self.get_fan_profiles)
-
-        def _safe_res(fut, default=None):
-            try:
-                return fut.result()
-            except Exception:
-                return default
-
-        mem = _safe_res(f_mem, {}) or {}
-        total_bytes = mem.get("total_bytes") or 0
-        total_gib = round(total_bytes / (1024 ** 3), 1) if total_bytes else 0
-
-        return {
-            "system": _safe_res(f_sys, {}),
-            "cpu": _safe_res(f_cpu, {}),
-            "gpu": _safe_res(f_gpu, {}),
-            "memory": {**mem, "total_gib": total_gib},
-            "storage": _safe_res(f_sto, {"devices": []}),
-            "battery": _safe_res(f_bat, None),
-            "display": _safe_res(f_dis, None),
-            "ac_adapter": _safe_res(f_ac, None),
-            "thermals": _safe_res(f_thm, {"zones": []}),
-            "ports": _safe_res(f_prt, {"usb": [], "display_ports": []}),
-            "network": _safe_res(f_net, {"adapters": []}),
-            "system_extended": _safe_res(f_ext, {}),
-            "fans": _safe_res(f_fan, {"fans": []}),
-            "fan_profiles": _safe_res(f_pro, {"supported": False}),
-        }
-
-    def collect_snapshot(self, claims: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Collect full system hardware snapshot concurrently across Windows 10/11 CIM subsystems."""
-        with ThreadPoolExecutor(max_workers=6) as ex:
-            f_sys = ex.submit(self.collect_system)
-            f_cpu = ex.submit(self.collect_cpu)
-            f_gpu = ex.submit(self.collect_gpu)
-            f_dis = ex.submit(self.collect_display)
-            f_ac = ex.submit(self.collect_ac_adapter)
-            f_thm = ex.submit(self.collect_thermals)
-            f_bat = ex.submit(self.collect_battery)
-            f_sto = ex.submit(self.collect_storage)
-            f_mem = ex.submit(self.collect_memory)
-            f_prt = ex.submit(self.collect_ports)
-            f_net = ex.submit(self.collect_network)
-            f_ext = ex.submit(self.collect_system_extended)
-            f_fan = ex.submit(self.collect_fans)
-            f_pro = ex.submit(self.get_fan_profiles)
-
-        def _safe_res(fut, default=None):
-            try:
-                return fut.result()
-            except Exception:
-                return default
-
-        now = datetime.now(timezone.utc)
-        return {
-            "schema_version": "1.0",
-            "inspection": {
-                "id": f"WIN-COLLECT-{int(now.timestamp())}-{secrets.token_hex(2)}",
-                "collected_at": now.isoformat(),
-                "platform": "windows",
-            },
-            "battery": _safe_res(f_bat, None),
-            "system": _safe_res(f_sys, {"vendor": "Unknown", "model": "Windows PC"}),
-            "cpu": _safe_res(f_cpu, {"model": "Unknown CPU"}),
-            "gpu": _safe_res(f_gpu, {"model": "Unknown GPU"}),
-            "memory": _safe_res(f_mem, {"total_bytes": None, "available_bytes": None}),
-            "storage": _safe_res(f_sto, {"devices": []}),
-            "ac_adapter": _safe_res(f_ac, None),
-            "thermals": _safe_res(f_thm, {"zones": []}),
-            "display": _safe_res(f_dis, None),
-            "ports": _safe_res(f_prt, {"usb": [], "display_ports": []}),
-            "network": _safe_res(f_net, {"adapters": []}),
-            "system_extended": _safe_res(f_ext, {}),
-            "fans": _safe_res(f_fan, {"fans": []}),
-            "fan_profiles": _safe_res(f_pro, {"supported": False}),
-            "claims": claims or {},
         }

@@ -18,7 +18,7 @@ Deliver: Windows 11/10 native info and battery report parsing, storage-health ac
 
 ## Milestone 4 — macOS collector
 
-Deliver: separate Intel and Apple Silicon native collectors, native power/system profiling, version-specific parser fixtures. Exit criteria: physical test evidence and no claim of Linux-USB coverage on Apple Silicon.
+The shared macOS native adapter reads system and power profiles. Remaining work includes version-specific parser fixtures, physical drive coverage and sensor validation. Exit criteria: physical test evidence and no claim of Linux-USB coverage on Apple Silicon.
 
 ## Milestone 5 — guided user workflow and manual tests
 

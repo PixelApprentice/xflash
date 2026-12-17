@@ -116,3 +116,14 @@ Because offline CI and buyer USB distributions require zero external packages (`
 - Microsoft Windows support lifecycle: https://www.microsoft.com/en-us/windows/end-of-support
 - Linux power supply class semantics and optional properties: https://docs.kernel.org/power/power_supply_class.html
 - Antigravity CLI plugins/skills docs: https://www.antigravity.google/docs/plugins?tab=cli and https://antigravity.google/docs/skills?app=cli
+
+## Native macOS parser reference notes
+
+Retrieved 2026-12-16. These field notes cache the relevant observations from public examples. No raw hardware output or identifying values are retained. Pages are unversioned and provide examples only.
+
+| Publisher and source | Field observations |
+|---|---|
+| vladkens/macmon contributors, [GitHub issue 47](https://github.com/vladkens/macmon/issues/47) | The first SPHardwareDataType object can carry machine_name, chip_type and physical_memory with a GB suffix. |
+| STORES Product Blog, [MacBook battery reporting, 2024-11-28](https://product.st.inc/entry/2024/11/28/163207) | SPPowerDataType can contain sppower_battery_health_info with cycle count and maximum capacity. These values do not establish an energy measurement in mWh. |
+
+The parser only retains selected values. Fixtures in `tests/fixtures/macos/` are synthetic. These examples establish no device support claim.

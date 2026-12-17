@@ -1,4 +1,4 @@
-"""Web application and local dashboard for Laptop Buyer Kit."""
+"""Web application and local dashboard for Xflash."""
 from __future__ import annotations
 
 from typing import Any

@@ -20,3 +20,7 @@ Do not equate “free download” with “open source”. Do not bundle propriet
 | Hardware Clinic | Feature benchmark | Proprietary; personal non-commercial use only per project page | Do not bundle/reuse proprietary code |
 
 This table is an initial review, not a substitute for legal review or inspection of the selected release files.
+
+## Native tools
+
+Xflash invokes the host's PowerShell CIM environment on Windows and the host's System Information tool on macOS. These OS components remain under their vendors' licenses and are never copied into the Xflash package. The native adapter changes add no Python runtime dependencies. Ruff is an MIT-licensed development tool and is excluded from runtime bundles.

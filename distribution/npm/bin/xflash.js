@@ -4,7 +4,7 @@
 /**
  * Pure-stdlib Node.js launcher bridge for @pixelapprentice/xflash.
  *
- * Discovers a Python 3.10+ interpreter across Windows and Linux systems,
+ * Discovers a Python 3.10+ interpreter across Windows, Linux and macOS,
  * prepends the bundled `python/` payload to PYTHONPATH, and executes
  * `python -m xflash <args>` with inherited stdio so ANSI colors and
  * interactive TUI keystrokes pass through natively.
@@ -16,7 +16,7 @@ const os = require("os");
 const path = require("path");
 
 const MIN_PYTHON = [3, 10];
-const VERSION_CHECK_CODE = "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')";
+const VERSION_CHECK_CODE = "import sys, sqlite3; print(f'{sys.version_info[0]}.{sys.version_info[1]}')";
 
 function resolvePythonPayloadDir() {
   const bundled = path.resolve(__dirname, "..", "python");
@@ -103,7 +103,8 @@ function printMissingPythonError() {
     "  1. Install Python 3.10+: https://www.python.org/downloads/",
     "     - Windows: winget install Python.Python.3.12 (ensure PATH is enabled)",
     "     - Linux:   sudo apt install python3  (or dnf/pacman/apk for your distro)",
-    "  2. Or download the zero-Python standalone binary from:",
+    "     - macOS:   select a Python 3.10+ installation with SQLite using XFLASH_PYTHON",
+    "  2. For Windows or Linux x86-64, check standalone releases at:",
     "     https://github.com/PixelApprentice/xflash/releases",
     "",
   ].join("\n");
@@ -114,7 +115,8 @@ function main() {
   const py = findPython();
   if (!py) {
     printMissingPythonError();
-    process.exit(127);
+    process.exitCode = 127;
+    return;
   }
 
   const payloadDir = resolvePythonPayloadDir();

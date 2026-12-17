@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from .model import KV, Status
+from .model import Chart, KV, Status
 from .widgets import (bar, clamp, clip, cols, glyph, layout_page, pad, padl, render_block, render_blocks,
                       sec, stext)
 
@@ -184,5 +184,5 @@ def scan(app, w, h):
         out += render_block(th, Chart("PULSE", sc.pulse, 40, 60, "package temperature, °C", "0 s", "5 s"), w)
         out += [""]
     out += [f"overall  {bar(th, frac, 24, 'w')}  {round(frac * 100)} %  {done} of {len(checks)}",
-            th.paint("t3", "no write is made to this machine · press Esc to stop and keep partial results")]
+            th.paint("t3", "read-only hardware checks · press Esc to stop and keep partial results")]
     return out

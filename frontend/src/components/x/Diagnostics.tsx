@@ -1,7 +1,7 @@
 import { XButton } from "@/components/x/Button";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Download, Play, Printer, Save, ScanLine, Sparkles, Terminal, Upload, Usb } from "lucide-react";
+import { Check, Download, LoaderCircle, Play, Printer, Save, ScanLine, Sparkles, Terminal, Upload, Usb } from "lucide-react";
 import { toast } from "sonner";
 import { exportUrl, xflashApi, type Claims, type Session, type Snapshot } from "@/lib/xflash-api";
 import { useXflash } from "@/lib/xflash";
@@ -109,7 +109,7 @@ export function Diagnostics() {
           session ? (
             <Link to="/$section" params={{ section: "certificate" }} className="x-btn">
               <Printer />
-              {expert ? "Technical report" : "Print certificate"}
+              {expert ? "Technical report" : "Print inspection record"}
             </Link>
           ) : undefined
         }
@@ -160,6 +160,7 @@ function InspectionSetup() {
   const [parsingListing, setParsingListing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const { inspectionAuthorized: authorized, setInspectionAuthorized: setAuthorized } = useXflash();
 
   useEffect(() => {
     if (session) {
@@ -251,7 +252,7 @@ function InspectionSetup() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void runLive();
+    if (authorized && busy === null) void runLive();
   };
 
   const probedRam = computeMemoryGib(probed?.memory);
@@ -286,7 +287,7 @@ function InspectionSetup() {
               disabled={parsingListing || busy !== null}
               onClick={() => void extractListing()}
             >
-              <Sparkles />
+              {parsingListing ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
               {parsingListing ? "Extracting…" : "Extract specs offline"}
             </XButton>
           </div>
@@ -294,11 +295,16 @@ function InspectionSetup() {
       )}
 
       <XButton id="setupProbeBtn" className="x-btn x-btn-block" onClick={() => void detect()} disabled={busy !== null}>
-        <ScanLine className={busy === "probe" ? "animate-pulse" : ""} />
+        {busy === "probe" ? <LoaderCircle className="animate-spin" /> : <ScanLine />}
         {busy === "probe" ? "Reading hardware…" : "Auto-detect specs"}
       </XButton>
 
       <form className="x-form" onSubmit={submit}>
+        <label className="x-consent">
+          <input type="checkbox" checked={authorized} onChange={(event) => setAuthorized(event.target.checked)} />
+          I own this laptop or am authorized to inspect it with read-only hardware collection.
+        </label>
+        <p className="x-form-note">No disk writes, repairs, firmware changes, or stress tests are part of this collection. Longer tests require separate consent.</p>
         <label>
           Listing model
           <input
@@ -380,8 +386,8 @@ function InspectionSetup() {
             placeholder="Inspected in person"
           />
         </label>
-        <XButton id="runLiveBtn" type="submit" className="x-btn x-btn-p x-btn-block" disabled={busy !== null}>
-          <Play />
+        <XButton id="runLiveBtn" type="submit" className="x-btn x-btn-p x-btn-block" disabled={busy !== null || !authorized}>
+          {busy === "live" ? <LoaderCircle className="animate-spin" /> : <Play />}
           {busy === "live" ? "Checking…" : expert ? "Run live collection" : "Check this laptop"}
         </XButton>
         <div className="x-button-row">
@@ -428,6 +434,9 @@ function SessionResults({ session }: { session: Session }) {
   const expert = lens === "expert";
   const [saving, setSaving] = useState(false);
   const [savedPath, setSavedPath] = useState("");
+  const [copiedCmd, setCopiedCmd] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (copyTimer.current) window.clearTimeout(copyTimer.current); }, []);
   const battery = session.snapshot.battery;
   const health = computeBatteryHealth(battery);
   const drive = session.snapshot.storage?.devices?.[0];
@@ -454,6 +463,9 @@ function SessionResults({ session }: { session: Session }) {
     const cmd = `xflash tui${portableFlag} --session ${session.id}`;
     try {
       await navigator.clipboard.writeText(cmd);
+      setCopiedCmd(true);
+      if (copyTimer.current) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedCmd(false), 2000);
       toast.success(`Copied terminal command: ${cmd}`);
     } catch {
       toast.info(`Run in terminal: ${cmd}`);
@@ -507,7 +519,7 @@ function SessionResults({ session }: { session: Session }) {
             unavailable={health === undefined}
             tone={batteryTone}
             label="Battery capacity"
-            detail={battery?.cycle_count !== undefined ? `${battery.cycle_count} reported cycles` : "Cycle count unavailable"}
+            detail={battery?.cycle_count != null ? `${battery.cycle_count} reported cycles` : "Cycle count unavailable"}
           />
           <Gauge
             value={wear ?? 0}
@@ -543,13 +555,13 @@ function SessionResults({ session }: { session: Session }) {
             Print
           </Link>
           <XButton id="saveUsbReportBtn" className="x-btn x-btn-p" onClick={() => void save()} disabled={saving}>
-            <Usb />
+            {saving ? <LoaderCircle className="animate-spin" /> : <Usb />}
             {saving ? "Saving…" : "Save to reports"}
           </XButton>
           {expert && (
             <XButton id="copyTuiResumeBtn" className="x-btn" onClick={() => void copyTuiResume()} title={`xflash tui --session ${session.id}`}>
-              <Terminal />
-              Resume in TUI
+              {copiedCmd ? <Check /> : <Terminal />}
+              {copiedCmd ? "Copied command" : "Resume in TUI"}
             </XButton>
           )}
         </div>
@@ -638,10 +650,10 @@ function ResultTabs({ session }: { session: Session }) {
   );
 }
 
-export function FindingsList({ session }: { session: Session }) {
+export function FindingsList({ session, emptyTitle = "No automatic findings recorded", emptyDescription = "No rule-based findings are recorded for this view. Review coverage and incomplete evidence; physical checks are still needed." }: { session: Session; emptyTitle?: string; emptyDescription?: string }) {
   const findings = sessionFindings(session);
   if (!findings.length) {
-    return <EmptyState title="No problems found" description="The automatic checks didn't flag anything. Physical checks are still needed." />;
+    return <EmptyState title={emptyTitle} description={emptyDescription} />;
   }
   return (
     <div className="x-findings-list">

@@ -11,7 +11,7 @@ import unittest
 from contextlib import contextmanager
 from unittest import mock
 
-from xflash.tui import App, ScanFailed, ScanFinished, ScanOptions, Status, Theme, main
+from xflash.tui import App, ScanFinished, ScanOptions, Status, Theme, main
 from xflash.tui import real
 from xflash.tui.backend import run_scan_blocking
 from xflash.tui.real import RealBackend, claims_from_options

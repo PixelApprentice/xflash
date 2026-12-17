@@ -1,4 +1,4 @@
-# Xflash — Check Before You Pay
+# Xflash — Check before you pay
 
 <p align="center">
   <strong>Offline-first hardware diagnostics, listing discrepancy detector, and used-laptop buyer assurance suite.</strong>
@@ -7,25 +7,32 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License: MIT"></a>
   <a href="https://python.org"><img src="https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue?style=flat-square" alt="Python"></a>
-  <a href="#-supported-operating-systems-windows-10--11--major-linux-distros"><img src="https://img.shields.io/badge/platforms-Windows%2010%2F11%20%7C%20Linux-2b7a78?style=flat-square" alt="Platforms"></a>
+  <a href="#platforms"><img src="https://img.shields.io/badge/platforms-Windows%2010%2F11%20%7C%20Linux%20%7C%20macOS-2b7a78?style=flat-square" alt="Platforms"></a>
   <a href="#-zero-trust-offline-security--privacy"><img src="https://img.shields.io/badge/network-0%25%20(100%25%20offline)-orange?style=flat-square" alt="100% Offline"></a>
 </p>
 
 ---
 
-## 💡 Why Xflash?
+## Check a laptop offline
 
-Buying a used, refurbished, or marketplace laptop carries real financial risk. Sellers routinely quote original factory listings while hiding worn batteries, high NVMe wear or media errors, unadvertised RAM/SSD downgrades, failing cooling, dead pixels, or wiped OS installs masking aged drives.
+Xflash compares the seller’s description with measurements available on the laptop. Review discrepancies, missing checks and recommended next steps in a terminal or local dashboard. The default scan reads hardware without running a stress test or changing settings.
 
-Existing hardware utilities rarely solve this cleanly:
-1. **Cloud & Tracking Traps:** Many diagnostic suites phone home, require internet, or upload hardware identifiers from a machine you have not bought yet.
-2. **Misleading Single "Health Scores":** One composite percentage hides critical media errors, thermal throttling, or capacity mismatches.
-3. **Walls of Raw Telemetry:** Tools like HWiNFO or raw `smartctl` output give buyers dozens of registers without telling them *what failed*, *why it matters*, or *what to do next*.
-4. **Unsafe Tests:** Destructive disk benchmarks or stress tests should never run automatically on a seller's laptop.
+From an extracted source folder with **Python 3.10+ and SQLite**, choose a command below. No Node.js or package installation is needed to use the included dashboard.
 
-**Xflash** is a strictly **read-only, zero-telemetry, offline-first diagnostic platform** for **Windows 10/11** and **Linux**. It runs cleanly from a **Terminal UI (`xflash tui`)**, a **local Desktop/Web Dashboard (`xflash serve`)**, an **interactive Portable USB drive**, or a **one-click USB Auto-Scan launcher** — giving buyers clear plain-English direction and giving technicians full raw telemetry.
+| Task | Windows | Linux and macOS |
+|---|---|---|
+| Read hardware with permission | `py -3 run.py scan` | `python3 run.py scan` |
+| Open the dashboard | `py -3 run.py desktop` | `python3 run.py desktop` |
+| Try the synthetic example | `py -3 run.py analyze examples/sample_session.json` | `python3 run.py analyze examples/sample_session.json` |
+| Run from USB | `.\start-xflash.bat tui` | `sh run-portable.sh tui` |
 
----
+## Platforms
+
+- **Windows 10 and 11** use PowerShell CIM for inventory, battery and available storage counters.
+- **Linux** uses kernel interfaces across distributions, including a device-tree fallback on systems without DMI. Minimal and ARM systems may need Python and SQLite installed.
+- **macOS** has an experimental native collector for model, CPU, RAM, OS version and partial battery information. Disk health and thermal sensors remain unavailable.
+
+See the [platform matrix](docs/platform-matrix.md) for fixture coverage and limitations, or follow the [offline shop guide](docs/offline-shop-inspection-guide.md). Physical validation is still required for individual devices.
 
 ## 📸 Screenshots
 
@@ -84,7 +91,7 @@ Existing hardware utilities rarely solve this cleanly:
 Choose the workflow that fits your inspection environment:
 
 ### 1. Terminal UI (`xflash tui`) + Live TUI ↔ Web Handoff
-Inspect any laptop inside Windows Terminal, PowerShell, `conhost`, SSH, `tmux`, or a bare Linux TTY with zero third-party Python dependencies:
+Run Xflash inside Windows Terminal, PowerShell, `conhost`, SSH, `tmux`, or a bare Linux TTY with zero third-party Python dependencies:
 
 ```bash
 # Interactive TUI (press Enter or :scan to start):
@@ -106,7 +113,7 @@ No Python or Node.js required on the laptop you are testing. Download standalone
 - **Windows 10 / 11 Desktop GUI (zero console flash):** `xflash-windows-desktop-x86_64.exe` (or `xflash-windows-x86_64.exe desktop`)
 - **Linux (`x86_64`):** `chmod +x xflash-linux-x86_64 && ./xflash-linux-x86_64`
 
-Launching without arguments (or running `xflash desktop`) starts the local server on `127.0.0.1` and opens Xflash in a clean standalone **Desktop App window** (via Microsoft Edge `--app` on Windows 10/11 or Chromium/Chrome/Brave `--app` on Linux with an isolated temporary profile, falling back to your default browser when unavailable). Closing the Desktop App window shuts down the local backend cleanly with zero background leftover processes.
+The desktop command opens a local app window using an installed Chromium-family browser, with a default-browser fallback. Stop the fallback server with Ctrl+C. A headless machine can use `scan` or `tui`.
 
 ```bash
 # Launch standalone Desktop App window:
@@ -115,38 +122,35 @@ xflash desktop
 # Auto-scan immediately and open directly on the inspection verdict:
 xflash desktop --auto --lens buyer
 
-# Install OS Application Menu / Desktop Shortcut (Linux .desktop + SVG icon, Windows .lnk):
+# Install OS Application Menu / Desktop Shortcut (Linux .desktop, Windows .lnk, macOS .command):
 xflash desktop --install
 ```
 
 Need ultra-minimal legacy browser rendering? Run `xflash serve` and open **`http://127.0.0.1:8080/lite`**.
 
-### 3. Zero-Trace Portable USB Mode (`start-xflash.bat` / `run-portable.sh`)
-Unpack `xflash-usb-portable.zip` onto any USB stick so nothing touches the target laptop's internal SSD:
+### 3. Portable USB Mode (`start-xflash.bat` / `run-portable.sh`)
+Unpack `xflash-usb-portable.zip` onto writable media. Browser and OS traces can remain on the laptop.
 
 ```
 USB_DRIVE/
 ├── .portable                # Automatically locks SQLite DB & exports onto the USB drive
 ├── auto-scan.bat            # Windows 10/11 one-click pre-installed USB Auto-Scan
-├── auto-scan.sh             # Linux one-click pre-installed USB Auto-Scan
+├── auto-scan.sh             # Linux/macOS pre-installed USB Auto-Scan
 ├── start-xflash.bat         # Windows USB launcher (Desktop Web UI / --lite / tui / --auto)
-├── run-portable.sh          # Linux USB launcher (Desktop Web UI / --lite / tui / --auto)
+├── run-portable.sh          # Linux/macOS launcher (desktop / tui / --auto)
 ├── autorun.inf              # Windows Explorer Drive Label & AutoRun menu entries
 ├── src/xflash/              # Pure-stdlib Python engine + prebuilt static Web UI
-├── xflash_data/             # Zero-trace USB SQLite database (inspections.sqlite3)
+├── xflash_data/             # Portable USB SQLite database (inspections.sqlite3)
 └── xflash_reports/          # Auto-saved Buyer & Technical HTML + JSON reports
 ```
 
 - **Windows 10 / 11:** Double-click `start-xflash.bat` (auto-detects `xflash.exe`, `xflash-windows-x86_64.exe`, embedded `.\python\python.exe`, or system Python).
-- **Linux:** Run `./run-portable.sh` (or `./run-portable.sh tui --portable`).
+- **Linux and macOS:** Run `sh run-portable.sh` or `sh run-portable.sh tui`.
 
 ### 4. Pre-Installed USB Auto-Scan (`auto-scan.bat` / `auto-scan.sh` / `xflash auto`)
-For maximum speed at a seller meetup, plug in a prepared USB stick and run **`auto-scan.bat`** (Windows 10/11) or **`./auto-scan.sh`** (Linux) — or run `xflash auto --portable`:
+For maximum speed at a seller meetup, plug in a prepared USB stick and run **`auto-scan.bat`** (Windows 10/11) or **`sh auto-scan.sh`** (Linux and macOS) — or run `xflash auto --portable`:
 
-1. **Automatically inspects every read-only subsystem** (`battery`, `storage` SMART/NVMe, `memory`, `cpu`, `thermals`, `fans`, `display`/EDID, `ac_adapter`, `ports`, `network`, OS install age & firmware).
-2. **Saves the complete session** to `xflash_data/inspections.sqlite3` on the USB stick.
-3. **Exports standalone HTML & JSON certificates** into `xflash_reports/auto-<session>.html` and `.json`.
-4. **Prints an actionable `BUYER DIRECTION` box** (`PASSED`, `REVIEW DISCREPANCIES`, `CRITICAL HARDWARE FAULT`, plus suggested price discount & exact commands to resume in TUI or Web UI with `--open-web`).
+The auto command collects available readings, saves the session to `xflash_data/inspections.sqlite3` in portable mode and writes HTML and JSON reports to `xflash_reports/`. Review incomplete checks before relying on any price guidance.
 
 ---
 
@@ -168,27 +172,12 @@ For maximum speed at a seller meetup, plug in a prepared USB stick and run **`au
 
 | Subsystem | Automated & Interactive Capabilities |
 | :--- | :--- |
-| **Battery & Power** | Design vs. full-charge capacity (mWh / uAh), cycle count, AC adapter wattage/online state (`Win32_Battery` + ACPI `BatteryStaticData`/`BatteryFullChargedCapacity` on Windows 10/11; `power_supply` sysfs / `upower` on Linux). |
-| **Storage & NVMe** | Multi-drive enumeration, NVMe percentage used, `critical_warning` bitmask decode, unrecoverable `media_errors`, power-on hours (`MSFT_StorageReliabilityCounter` / `Win32_DiskDrive` on Windows; `smartctl`, `nvme log`/`nvme smart-log`, sysfs `hwmon` on Linux). |
+| **Battery & Power** | Design vs. full-charge capacity (mWh / uAh), cycle count, AC adapter wattage/online state (`Win32_Battery` + ACPI `BatteryStaticData`/`BatteryFullChargedCapacity` on Windows 10/11; `power_supply` sysfs on Linux). |
+| **Storage & NVMe** | Windows disk inventory and optional CIM reliability counters. Linux can read NVMe logs through smartctl or nvme-cli with existing permissions. |
 | **Memory & CPU** | Observed GiB vs. decimal-GB storage reconciliation, physical core & logical thread counts, architecture (`x86_64`/`ARM64`). |
 | **Display Panel & EDID** | Binary EDID parsing (Samsung/LG/BOE/Sharp panel codes, OLED/LCD detection, 10-bit depth, diagonal size), dead-pixel fullscreen cycler, 16-step grayscale, 1px sharpness grid, and compositor refresh rate estimator. |
 | **Keyboard, Trackpad & Audio** | Live key press & <35ms switch chatter bounce detector, 9-zone trackpad matrix + pressure gauge, local offline mic/webcam preview and L/R speaker test tones. |
-| **Cooling, Ports & OS** | ACPI `platform_profile` inspection/control (where supported by Linux firmware), `hwmon` fan RPM, read-only 5s CPU thermal pulse benchmark, USB speed negotiation, external video connectors, UEFI vs. BIOS/MBR, partition table, and clean-wipe age checks. |
-
----
-
-## 🖥 Supported Operating Systems (Windows 10 / 11 & Major Linux Distros)
-
-| OS / Environment | Support Details |
-| :--- | :--- |
-| **Windows 10** (`1809`–`22H2`) | Native PowerShell CIM (`Get-CimInstance`, no deprecated `wmic`), automatic `root/wmi` `BatteryStaticData`/`BatteryFullChargedCapacity` fallback when `Win32_Battery` omits capacities, Windows Terminal + `conhost` VT/ASCII fallback. |
-| **Windows 11** (`21H2`–`24H2+`) | Full CIM compliance (`wmic`-free for 24H2+), GPT/MBR boot disk check, `InstallDate` DMTF/ISO/`/Date()/` parsing, Win11 Terminal truecolor + `auto-scan.bat`. |
-| **Ubuntu / Debian / Pop!_OS / Mint** | `sysfs`/`procfs`, `dpkg.log` / `installer/syslog` install age, `smartctl` + `nvme-cli` v1/v2 support, truecolor/256-color PTY + `TERM=linux` fallback. |
-| **Fedora / RHEL / Rocky / Alma** | Covers both `dnf.log` and Fedora 41+ `dnf5.log` / `anaconda.log`, ACPI `platform_profile`, full DRM/EDID & `hwmon` sensors. |
-| **Arch Linux / Manjaro / EndeavourOS** | Parses `/var/log/pacman.log` timestamps cleanly, full `nvme` / `hwmon` / DRM collector support. |
-| **openSUSE / Alpine / Minimal Linux** | Handles `zypp/history`, `apk.log`, `/etc/machine-id` fallback, and graceful degradation when `lsblk -J`, `upower`, or root SMART access is absent. |
-
-*Note: macOS is intentionally excluded because no native Apple IOKit collector is implemented.*
+| **Cooling, Ports & OS** | Available fan and temperature sensors, ports, firmware and OS age estimates. Separate confirmation is required for the optional CPU pulse and Linux profile changes. |
 
 ---
 
@@ -196,11 +185,11 @@ For maximum speed at a seller meetup, plug in a prepared USB stick and run **`au
 
 | Guarantee | Implementation |
 | :--- | :--- |
-| **100% Loopback Offline** | HTTP server binds strictly to `127.0.0.1`. React SPA (`frontend/`), Tailwind CSS, SVG assets, and `lite.html` are prebuilt into [src/xflash/web/static/](src/xflash/web/static/) with zero external font/CDN requests. |
+| **100% Loopback Offline** | HTTP server defaults to `127.0.0.1`. React SPA (`frontend/`), Tailwind CSS, SVG assets, and `lite.html` are prebuilt into [src/xflash/web/static/](src/xflash/web/static/) with zero external font/CDN requests. |
 | **CSRF & DNS-Rebinding Guards** | Rejects non-loopback `Origin`, `Host`, and `Sec-Fetch-Site: cross-site` requests (`403`), enforces 5 MiB JSON payload limits (`413`), and serves strict `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cross-Origin-Resource-Policy: same-origin` headers. |
 | **Path & Header Safety** | Sanitizes session IDs (`sanitize_session_id`), prevents `..` path traversal on static files and exports, and eliminates raw `innerHTML` sinks in `lite.html`. |
 | **Privacy Redaction** | Recursively strips serial numbers, UUIDs, hostnames, usernames, WWNs, and MAC addresses via [src/xflash/presentation.py](src/xflash/presentation.py) before saving/exporting shareable reports. |
-| **Zero Host Mutation** | Strictly read-only hardware telemetry collection; no disk writes to the target drive, no stress/destructive storage tests, and automatic missing-data marking (`inconclusive` / `skipped`, never silent `pass`). |
+| **Local storage** | Sessions and exports write local files. Portable mode directs Xflash data to the kit. Browser and OS caches can persist elsewhere. |
 
 ---
 
@@ -236,7 +225,7 @@ python3 tools/prepare_offline_usb.py --bundle-zip --out dist/xflash-usb-portable
 ## 🧪 Automated Verification
 
 ```bash
-# 1. Stdlib-only AST & repo hygiene check (37 Python files)
+# 1. Stdlib-only AST & repo hygiene check
 python3 tools/check_hygiene.py
 
 # 2. Frontend unit tests & TypeScript typecheck (Vitest + tsc)

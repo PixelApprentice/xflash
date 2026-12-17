@@ -107,7 +107,7 @@ class RealBackend(Backend):
         from .. import __version__
         return {"System": f"{platform.system()} {platform.release()}", "Machine": platform.machine(),
                 "Version": __version__,
-                "Mode": "portable (zero-trace)" if self.portable else "installed",
+                "Mode": "portable (local files)" if self.portable else "installed",
                 "Network": "none used (offline)"}
 
     def history(self) -> list:
@@ -190,8 +190,17 @@ class RealBackend(Backend):
         from ..db import get_reports_dir
         from ..presentation import sanitize_session_id
         safe_id = sanitize_session_id(session.id, fallback="session")
-        base_dir = get_reports_dir(portable=True) if self.portable else Path("xflash_reports")
-        out = Path(path) if path else base_dir / f"{safe_id}.{fmt}"
+        base_dir = (get_reports_dir(portable=True) if self.portable else Path("xflash_reports")).resolve()
+        if path:
+            candidate = Path(path)
+            if self.portable:
+                out = (base_dir / candidate).resolve() if not candidate.is_absolute() else candidate.resolve()
+                if not out.is_relative_to(base_dir):
+                    raise NotSupported("portable export path must stay inside xflash_reports/")
+            else:
+                out = candidate
+        else:
+            out = base_dir / f"{safe_id}.{fmt}"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(_render_report(session.raw[1], fmt), encoding="utf-8")
         return str(out)

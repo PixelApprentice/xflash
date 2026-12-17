@@ -54,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ascii", action="store_true", help="ASCII-only glyphs for legacy consoles")
     p.add_argument("--lens", choices=["auto", "expert", "pixel"], default="auto", help="UI lens preference")
     p.add_argument("--auto", action="store_true", help="Immediately start a live hardware scan on TUI launch")
-    p.add_argument("--portable", action="store_true", help="Run in zero-trace portable USB mode")
+    p.add_argument("--portable", action="store_true", help="Run in portable USB mode")
     return p
 
 

@@ -20,7 +20,7 @@ Existing diagnostic tools fail buyers in critical ways:
 4. **Destructive Testing Risks:** Invasive disk-write benchmarks or extreme stress tests that can crash or destabilize a seller's machine during an inspection.
 
 ### 1.2 The Product Solution: Xflash
-**Xflash** is the **honest second opinion for used laptop buyers**. Running **100% offline** directly from a **zero-trace bootable USB drive** with zero external dependencies and zero host installation, Xflash executes safe, non-destructive, read-only diagnostic scans in under 3 minutes. 
+**Xflash** helps buyers inspect a used laptop offline. The portable kit runs inside Windows, Linux or macOS with a compatible runtime. Read-only scans depend on the permissions and hardware interfaces available on each device.
 
 It translates raw sensor data into:
 - **Plain-English Verdicts:** Clear assessment of hardware condition and risk.
@@ -202,7 +202,7 @@ Sticky top bar (height: 56px) visible across all tabs. Anchors branding, tab swi
 1. **Brand Cluster (Left):**
    - Animated SVG Brand Mark (chip with micro-traces).
    - Wordmark: `Xflash` (with subtitle `Diagnostics`).
-   - Tooltip: Product version and offline zero-trace status.
+   - Tooltip: Product version and offline portable storage status.
 2. **Main Tab Navigation (Center):**
    - 8 Tab buttons: `Diagnostics`, `Ports`, `Screen`, `Media`, `Input`, `Cooling`, `History`, `About`.
    - Smooth pill indicator sliding beneath active tab.
@@ -212,7 +212,7 @@ Sticky top bar (height: 56px) visible across all tabs. Anchors branding, tab swi
    - **Normal vs. Expert Switcher:** Tactile segmented pill or toggle switch. Normal = plain language & buyer leverage; Expert = raw telemetry, hex codes, and deep ACPI metrics.
    - **Edition Switcher:** Toggle between `💎 Pro` (full workshop) and `⚡ Lite` (ultra-fast check).
    - **Theme Selector:** 3-state segmented control (`Porcelain`, `Carbon`, `Warm`) plus quick Sun/Moon toggle.
-   - **USB Portable Glow Badge:** Pulsing emerald LED indicator displaying `⚡ USB ZERO-TRACE` when running off a thumb drive, or `LOCAL DISK` when installed on host.
+   - **USB Portable Glow Badge:** Pulsing emerald LED indicator displaying `⚡ USB PORTABLE` when running off a thumb drive, or `LOCAL DISK` when installed on host.
 
 ---
 
@@ -552,7 +552,7 @@ Universal quick-jump modal overlay accessible anywhere in the app via keyboard s
   - `⌨ Open Keyboard Chatter Tester`
   - `🔥 Run CPU Thermal Pulse`
   - `🖨 Print / PDF Inspection Certificate`
-  - `💾 Save Zero-Trace Report to USB`
+  - `💾 Save Portable Report to USB`
   - `🌓 Switch to Carbon Dark / Porcelain Light Theme`
   - `⚡ Switch to Normal / Expert Telemetry View`
 

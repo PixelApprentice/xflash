@@ -1,8 +1,8 @@
-"""Offline parser for used laptop marketplace listings and bargaining advice generator.
+"""Offline parser for used laptop marketplace listings and evidence-bounded discussion prompts.
 
-Enables buyers to paste or supply raw text from online listings (eBay, Facebook
-Marketplace, Swappa, Craigslist, OLX) and compare detected hardware against
-seller representations with zero network transmission.
+Listing text is processed locally. Extracted claims remain user-reviewable claims,
+not hardware observations. Discussion prompts never certify a purchase or predict
+component failure from a single counter.
 """
 from __future__ import annotations
 
@@ -102,124 +102,103 @@ def parse_listing_claims(text: str) -> dict[str, Any]:
 
 def suggest_bargaining_discount(
     findings: list[dict[str, Any]],
-    ram_match: bool = True,
-    storage_match: bool = True,
+    ram_match: bool | None = None,
+    storage_match: bool | None = None,
     battery_wear_pct: float | None = None,
-    thermal_throttling: bool = False,
-    media_errors: int = 0,
+    thermal_throttling: bool | None = None,
+    media_errors: int | None = None,
     asking_price: float | int | None = None,
 ) -> dict[str, Any]:
-    """Calculate buyer bargaining leverage, fair counter-offer, and plain-English discount points.
+    """Suggest discussion topics and an illustrative adjustment, not a purchase verdict.
 
-    Returns:
-    - suggested_discount_usd: int
-    - verdict_code: "BUY_RECOMMENDED" | "NEGOTIATE_DISCOUNT" | "DO_NOT_BUY"
-    - summary: str
-    - bargaining_points: list[str]
-    - asking_price_usd: int | None
-    - fair_offer_usd: int | None
-    - negotiation_script: str
+    ``None`` means a measurement/comparison was not evaluated; it is never a pass.
+    Fixed USD offsets are illustrative prompts, not replacement quotes or market data.
     """
     discount = 0
     points: list[str] = []
     critical_defect = False
 
-    # Check critical media errors
-    if media_errors > 0:
+    if media_errors is not None and media_errors > 0:
         critical_defect = True
         points.append(
-            f"Drive has {media_errors} unrecoverable hardware media errors. Drive failure is imminent; replace immediately."
+            f"The drive reports {media_errors} media error(s). Investigate with vendor/protocol-appropriate diagnostics; "
+            "counter semantics vary and one counter cannot predict drive failure."
         )
 
-    # Battery degradation check
     if battery_wear_pct is not None:
         if battery_wear_pct >= 40:
             discount += 75
             points.append(
-                f"Battery is degraded by {battery_wear_pct:.0f}% (only {100 - battery_wear_pct:.0f}% health). Replacement battery costs $60–$90."
+                f"Reported full-charge capacity is {100 - battery_wear_pct:.0f}% of design capacity. "
+                "Discuss battery condition and obtain a local replacement quote if needed."
             )
         elif battery_wear_pct >= 20:
             discount += 45
             points.append(
-                f"Battery is degraded by {battery_wear_pct:.0f}%. Expect shortened run-time. Negotiate $40–$50 off."
+                f"Reported full-charge capacity is {100 - battery_wear_pct:.0f}% of design capacity. "
+                "Controller-reported battery health is an estimate; discuss expected runtime."
             )
 
-    # RAM shortfall
-    if not ram_match:
+    if ram_match is False:
         discount += 50
-        points.append("RAM capacity is lower than the seller listing promised. Negotiate $40–$60 off.")
-
-    # Storage shortfall
-    if not storage_match:
+        points.append("Measured RAM capacity differs from the seller's claim. This is a discrepancy to investigate, not proof of fraud.")
+    if storage_match is False:
         discount += 50
-        points.append("Storage drive capacity is lower than advertised in the listing. Negotiate $40–$60 off.")
-
-    # Thermal throttling
-    if thermal_throttling:
+        points.append("Measured storage capacity differs from the seller's claim. Review units and all detected drives with the seller.")
+    if thermal_throttling is True:
         discount += 40
-        points.append("CPU thermal throttling detected under brief load. Fans or thermal paste need immediate servicing ($30–$50).")
+        points.append("Throttling was observed during the brief workload. Review cooling behavior under your actual workload; this is not a repair diagnosis.")
 
-    # High severity findings
     for finding in findings:
+        if not isinstance(finding, dict):
+            continue
         severity = finding.get("severity", "")
         if severity == "critical":
             critical_defect = True
-            points.append(f"Critical Hardware Issue: {finding.get('title', 'Unknown defect')}")
-        elif severity == "warning" and not any(p.startswith("Battery") for p in points if "Battery" in finding.get("title", "")):
+            points.append(f"Critical finding to review: {finding.get('title', 'Unspecified finding')}")
+        elif severity in {"warning", "high"}:
             if discount < 150:
                 discount += 25
+            points.append(f"Review finding: {finding.get('title', 'Unspecified finding')}")
 
-    if critical_defect:
-        verdict_code = "DO_NOT_BUY"
-        summary = "DO NOT BUY: Laptop exhibits severe hardware defects or imminent drive failure."
-        script = (
-            "Thanks for letting me test the laptop. Unfortunately, the hardware diagnostics revealed critical "
-            "hardware errors (such as unrecoverable media errors on the internal storage or failed hardware counters). "
-            "Because this requires immediate part replacement and poses risk of data loss, I'm going to pass on this machine."
-        )
-    elif discount > 0:
-        verdict_code = "NEGOTIATE_DISCOUNT"
-        summary = f"NEGOTIATE ${discount} OFF: Discrepancies or component wear justify a lower price."
-        reasons = []
-        if not ram_match:
-            reasons.append("the physical RAM is lower than advertised")
-        if not storage_match:
-            reasons.append("the internal storage capacity is smaller than listed")
-        if battery_wear_pct and battery_wear_pct >= 20:
-            reasons.append(f"the battery health is worn down by {battery_wear_pct:.0f}%")
-        if thermal_throttling:
-            reasons.append("the cooling heatsink requires thermal servicing")
-        if not reasons and points:
-            reasons.append("diagnostic tests flagged hardware wear items")
-
-        reason_str = " and ".join(reasons) if reasons else "several hardware wear items"
-        if asking_price:
-            fair_offer = max(0, int(asking_price) - discount)
-            script = (
-                f"I just ran the offline hardware inspection. The machine powers on nicely, but {reason_str}. "
-                f"Factoring in the cost of parts/servicing (around ${discount}), I'd be comfortable offering ${fair_offer} today in cash."
-            )
-        else:
-            script = (
-                f"I just ran the offline hardware inspection. The machine powers on nicely, but {reason_str}. "
-                f"To account for the replacement/servicing cost, would you be willing to reduce the asking price by ${discount}?"
-            )
-    else:
-        verdict_code = "BUY_RECOMMENDED"
-        summary = "SAFE TO BUY: Physical hardware matches listing claims with healthy diagnostics."
-        if asking_price:
-            script = (
-                f"I've verified the hardware with the diagnostic suite. The specs match your listing and all component health checks passed clean. "
-                f"I'm happy with the machine and ready to take it for your asking price of ${int(asking_price)}."
-            )
-        else:
-            script = (
-                "I've verified the hardware with the diagnostic suite. The specs match your listing and all component health checks passed clean. "
-                "The laptop looks solid and I'm ready to proceed."
-            )
+    missing = []
+    if ram_match is None:
+        missing.append("RAM claim comparison was not evaluated")
+    if storage_match is None:
+        missing.append("storage claim comparison was not evaluated")
+    if battery_wear_pct is None:
+        missing.append("battery capacity was not measured")
+    if thermal_throttling is None:
+        missing.append("controlled thermal/throttling test was not run")
+    if media_errors is None:
+        missing.append("storage media-error evidence was unavailable")
 
     asking_val = int(asking_price) if asking_price is not None else None
-    fair_val = max(0, asking_val - discount) if asking_val is not None else None
+    has_evidence = bool(points) or any(value is not None for value in (ram_match, storage_match, battery_wear_pct, thermal_throttling, media_errors))
+    if not has_evidence:
+        verdict_code = "INSUFFICIENT_EVIDENCE"
+        summary = "Insufficient evidence for price guidance. Complete the relevant measurements and physical checks first."
+        discount = 0
+    elif critical_defect:
+        verdict_code = "CRITICAL_REVIEW"
+        summary = "Critical evidence needs investigation before a purchase or pricing decision. This is not a failure prediction."
+    elif discount > 0:
+        verdict_code = "DISCUSS_FINDINGS"
+        summary = f"Discuss the recorded findings with the seller. An illustrative adjustment of ${discount} is shown below; obtain local quotes before deciding."
+    else:
+        verdict_code = "NO_PRICE_ADJUSTMENT_EVIDENCE"
+        summary = "No price adjustment is suggested by the supplied measurements. This is not a purchase recommendation or complete-condition verdict."
+
+    if missing:
+        points.append("Incomplete evidence: " + "; ".join(missing) + ". Missing data is not a pass.")
+    points.append("Any adjustment is illustrative, not a live market valuation or repair quote. Physical checks and incomplete coverage still matter.")
+
+    if asking_val is not None and has_evidence:
+        fair_offer = max(0, asking_val - discount)
+        script = f"The inspection recorded evidence I would like to discuss. Would you consider ${fair_offer}, subject to resolving the incomplete checks and verifying any repair costs?"
+    else:
+        fair_offer = None
+        script = "I would like to review these findings and incomplete checks before discussing a price."
 
     return {
         "suggested_discount_usd": discount,
@@ -227,6 +206,6 @@ def suggest_bargaining_discount(
         "summary": summary,
         "bargaining_points": points,
         "asking_price_usd": asking_val,
-        "fair_offer_usd": fair_val,
+        "fair_offer_usd": fair_offer,
         "negotiation_script": script,
     }

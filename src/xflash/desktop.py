@@ -7,6 +7,7 @@ down the loopback server when the desktop window exits.
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -85,6 +86,14 @@ def find_app_browser(
             cand = _expand_win_path(tpl, env_map)
             if "%" not in cand and isfile(cand):
                 return cand, PureWindowsPath(cand).stem.lower()
+        return None
+
+    if plat == "darwin":
+        for base in (Path("/Applications"), Path.home() / "Applications"):
+            for name in ("Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser"):
+                binary = base / f"{name}.app" / "Contents/MacOS" / name
+                if isfile(str(binary)):
+                    return str(binary), name
         return None
 
     for name in LINUX_BROWSER_NAMES:
@@ -169,7 +178,7 @@ def install_desktop_shortcut(
         desktop_dir = home / "Desktop"
         desktop_dir.mkdir(parents=True, exist_ok=True)
         lnk_path = desktop_dir / "Xflash Diagnostics.lnk"
-        arg_str = " ".join(base_args)
+        arg_str = subprocess.list2cmdline(base_args)
         ps_target = exe.replace("'", "''")
         ps_lnk = str(lnk_path).replace("'", "''")
         ps_args = arg_str.replace("'", "''")
@@ -178,7 +187,14 @@ def install_desktop_shortcut(
             "$s.TargetPath='{tgt}';$s.Arguments='{args}';"
             "$s.Description='Xflash Offline Laptop Diagnostics';$s.Save()"
         ).format(lnk=ps_lnk, tgt=ps_target, args=ps_args)
-        ps_bin = shutil.which("powershell.exe") or "powershell.exe"
+        sys_ps = os.path.join(
+            os.environ.get("SystemRoot", r"C:\Windows"),
+            "System32",
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe",
+        )
+        ps_bin = sys_ps if os.path.isfile(sys_ps) else (shutil.which("powershell.exe") or "powershell.exe")
         cmd = [ps_bin, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps_script]
         if executor is not None:
             rc = executor(cmd)
@@ -187,6 +203,13 @@ def install_desktop_shortcut(
         if rc != 0:
             raise OSError(f"Failed to create Windows shortcut (exit {rc})")
         return lnk_path
+
+    if plat == "darwin":
+        launcher = home / "Desktop" / "Xflash Diagnostics.command"
+        launcher.parent.mkdir(parents=True, exist_ok=True)
+        launcher.write_text("#!/bin/sh\nexec " + shlex.join([exe, *base_args]) + "\n", encoding="utf-8")
+        launcher.chmod(0o700)
+        return launcher
 
     # Linux FreeDesktop XDG menu entry & SVG icon
     icon_dir = home / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps"
@@ -297,7 +320,7 @@ def run_desktop_app(
             print(f"Xflash [{mode_label}] listening locally at: {url}")
 
         browser = find_app_browser() if browser_mode else None
-        has_display = (sys.platform == "win32") or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+        has_display = (sys.platform in ("win32", "darwin")) or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
         if browser_mode and browser and has_display:
             browser_path, kind = browser

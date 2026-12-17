@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-from ..presentation import SENSITIVE_KEY_PATTERN, finding_buyer_impact, verdict_summary
+from ..presentation import SENSITIVE_KEY_PATTERN, finding_buyer_impact, sanitize_terminal_text, verdict_summary
 from .model import (Bars, Bay, Card, Finding, Hero, KV, Page, Session, Status)
 
 _REDACT = SENSITIVE_KEY_PATTERN
@@ -42,6 +42,16 @@ _PASSISH = ("pass", "no_detected_anomaly_in_evaluated_checks")
 # ───────────────────────── tolerant accessors
 def _d(x: Any) -> dict:
     return x if isinstance(x, dict) else {}
+
+
+def _sanitize_tree(value: Any) -> Any:
+    if isinstance(value, str):
+        return sanitize_terminal_text(value)
+    if isinstance(value, dict):
+        return {sanitize_terminal_text(k) if isinstance(k, str) else k: _sanitize_tree(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_sanitize_tree(item) for item in value]
+    return value
 
 
 def _l(x: Any) -> list:
@@ -179,12 +189,21 @@ def _disks(snap: dict) -> list:
 
 def _thermal(snap: dict) -> dict:
     """First thermal-ish section present, plus a fan rpm and a CPU temperature if we can find them."""
+    readings = _d(snap.get("thermals"))
+    fans = _l(_d(snap.get("fans")).get("fans"))
+    speeds = [_n(_d(fan).get("rpm")) for fan in fans]
+    rpm = max((v for v in speeds if v is not None and v >= 0), default=None)
+    temp = _n(readings.get("cpu_temp_c"))
+    if rpm is not None or temp is not None:
+        return {"section": readings, "rpm": rpm, "temp": temp, "key": "thermals"}
     for key in ("thermal", "cooling", "fan", "fans", "sensors"):
         sec = snap.get(key)
         if isinstance(sec, dict) and sec:
             rpm = next((_n(v) for k, v in _flatten(sec) if "rpm" in k.lower() and _n(v) is not None), None)
             temp = next((_n(v) for k, v in _flatten(sec)
                          if any(t in k.lower() for t in ("temp", "celsius", "pkg")) and _n(v) is not None), None)
+            if rpm is None and temp is None:
+                continue
             return {"section": sec, "rpm": rpm, "temp": temp, "key": key}
     return {}
 
@@ -199,7 +218,7 @@ def _flatten(d: dict, prefix: str = "", depth: int = 0):
 
 # ───────────────────────── the adapter
 def to_session(snapshot: Any, report: Any) -> Session:
-    snap, rep = _d(snapshot), _d(report)
+    snap, rep = _d(_sanitize_tree(snapshot)), _d(_sanitize_tree(report))
     findings_raw = [f for f in _l(rep.get("findings")) if isinstance(f, dict)]
     coverage = _d(rep.get("coverage"))
     risk_state = str(rep.get("risk_state") or "inconclusive").lower()
@@ -262,8 +281,12 @@ def to_session(snapshot: Any, report: Any) -> Session:
         pages["battery"] = Page("battery", "Battery", "BATTERY", "design capacity unrecorded", "", [[
             KV("Battery", _scalars(bat["raw"]))]])
     else:
-        bays.append(Bay("BAT", "none", st("BAT", False) if not bat["raw"] else Status.UNSURE,
-                        sub="no battery detected", plain="no battery detected"))
+        cycles = bat["cycles"]
+        label = f"{cycles:g} cycles" if cycles is not None else "unavailable"
+        bays.append(Bay("BAT", label, Status.UNSURE, sub="capacity unavailable",
+                        plain="battery capacity unavailable", target="battery"))
+        pages["battery"] = Page("battery", "Battery", "BATTERY", "capacity unavailable", "", [[
+            KV("Battery", _scalars(bat["raw"]) or [("Capacity", "Unavailable")])]])
 
     # SSD ---------------------------------------------------------------
     if disks:
@@ -300,26 +323,24 @@ def to_session(snapshot: Any, report: Any) -> Session:
             "Media error telemetry unavailable"
         )
         integrity_role = "p" if errs == 0 else ("c" if errs is not None else "t3")
+        attention = (used is not None and used >= 80) or bool(errs) or bool(crit)
+        action = ("Investigate the reported storage warnings." if attention else
+                  "Review missing counters and the device-specific test log." if None in (used, errs, crit) else
+                  "Check remaining coverage and the self-test log.")
         left.append(Card("BUYER VERDICT", [
-            ("Drive Condition",
-             f"{'Excellent' if (used or 0) < 20 and not errs else 'Normal' if (used or 0) < 80 and not errs else 'Degraded'} "
-             f"({100 - (used or 0):g}% life remaining)" if used is not None else f"{proto} drive detected",
-             "p" if (used or 0) < 80 and not errs else "w"),
+            ("Drive Condition", f"{used:g}% of rated endurance used" if used is not None else "Wear unavailable", "t"),
             ("Data Integrity", integrity_msg, integrity_role),
-            ("Buyer Action",
-             "Storage drive is healthy; no replacement needed." if (used or 0) < 80 and not errs else
-             "Drive has high wear or media errors; inspect or negotiate replacement.",
-             "p" if (used or 0) < 80 and not errs else "w"),
+            ("Buyer Action", action, "w" if attention else "t"),
         ]))
 
         right = [
             KV(f"Drive 0: {d0.get('model') or 'Primary SSD'}", [
-                ("Model", str(d0.get("model") or "NVMe Drive")),
+                ("Model", str(d0.get("model") or "Unknown")),
                 ("Capacity", cap_gb),
-                ("Device Node", str(d0.get("device_node") or "/dev/nvme0n1")),
+                ("Device Node", str(d0.get("device_node") or "—")),
                 ("Protocol", proto),
-                ("Temperature", f"{temp_c} °C (Normal)" if temp_c else "—"),
-                ("Power-On Time", f"{poh:,.0f} hours (~{int(poh // 24):,} days)" if poh else "—"),
+                ("Temperature", f"{temp_c} °C" if temp_c else "—"),
+                ("Power-On Time", f"{poh:,.0f} hours (~{int(poh // 24):,} days)" if poh is not None else "—"),
                 ("Power Cycles", f"{d0.get('power_cycles'):,}" if d0.get('power_cycles') is not None else "—"),
                 ("Self-Test", str(d0.get("self_test_status") or "—")),
             ]),
@@ -347,7 +368,7 @@ def to_session(snapshot: Any, report: Any) -> Session:
                         value_role="p", plain=f"{gib:.1f} GiB", target="memory"))
         avail_bytes = _n(mem.get("available_bytes"))
         total_bytes = _n(mem.get("total_bytes")) or (gib * 1024 ** 3)
-        avail_gib = avail_bytes / 1024 ** 3 if avail_bytes is not None and avail_bytes > 0 else None
+        avail_gib = avail_bytes / 1024 ** 3 if avail_bytes is not None and avail_bytes >= 0 else None
         used_gib = max(0.0, gib - avail_gib) if avail_gib is not None else None
         ram_bars = [("total", 1.0, f"{gib:.1f} GiB", "p")]
         if used_gib is not None:
@@ -357,10 +378,10 @@ def to_session(snapshot: Any, report: Any) -> Session:
             Bars("RAM CAPACITY", ram_bars,
                  footer="available memory ready for workloads" if avail_gib is not None else "available memory telemetry unavailable"),
             Card("BUYER VERDICT", [
-                ("Installed RAM", f"{total_bytes / 1e9:.0f} GB ({gib:.1f} GiB accessible)", "p"),
+                ("Reported RAM", f"{total_bytes / 1e9:.0f} GB ({gib:.1f} GiB accessible)", "p"),
                 ("Capability", "Comfortable headroom for multitasking & productivity" if gib >= 15 else
                  "Adequate for standard web & streaming" if gib >= 8 else "Constrained memory; verify upgradeability", "t"),
-                ("Buyer Action", "RAM capacity is healthy and matches typical specs.", "p"),
+                ("Buyer Action", "Compare the reported amount with the listing and reserved memory.", "t"),
             ]),
         ]
         right = [
@@ -368,8 +389,8 @@ def to_session(snapshot: Any, report: Any) -> Session:
                 ("Total Usable", f"{gib:.1f} GiB ({total_bytes:,.0f} bytes)"),
                 ("Available Now", f"{avail_gib:.1f} GiB ({avail_bytes:,.0f} bytes)" if avail_gib is not None else "—"),
                 ("In Use", f"{used_gib:.1f} GiB ({(used_gib/gib*100):.0f}%)" if gib and used_gib is not None else "—"),
-                ("Architecture", f"{system.get('architecture', 'x86_64')} Unified Architecture"),
-                ("Telemetry Source", str(mem.get("source") or "/proc/meminfo")),
+                ("Architecture", str(system.get("architecture") or cpu.get("architecture") or "—")),
+                ("Telemetry Source", str(mem.get("source") or "—")),
             ]),
         ]
         pages["memory"] = Page("memory", "Memory", "MEM", f"{gib:.1f} GiB installed", "", [left, right],
@@ -383,7 +404,7 @@ def to_session(snapshot: Any, report: Any) -> Session:
     cpu_model = str(cpu.get("model") or "Unknown CPU")
     claim_cpu = claims.get("cpu")
     cpu_val = f"{temp:.0f} °C" if temp is not None else (f"{cores:g}C/{threads:g}T" if cores and threads else "—")
-    cpu_status = st("CPU", bool(cpu))
+    cpu_status = st("CPU", bool(cores or threads or temp is not None or cpu_model != "Unknown CPU"))
     bays.append(Bay("CPU", cpu_val, cpu_status, gauge=(temp / 100) if temp is not None else None, sub=cpu_model,
                     note=f"listing {claim_cpu}" if claim_cpu and cpu_status is Status.CLAIM else "", value_role="t",
                     plain=f"{cpu_model} · {cpu_val}", target="cpu" if cpu else ""))
@@ -406,7 +427,7 @@ def to_session(snapshot: Any, report: Any) -> Session:
              f"{int(cores) if cores is not None else '?'} Physical Cores / {int(threads) if threads is not None else '?'} Logical Threads",
              "t"),
             ("Thermal Status", therm_msg, therm_role),
-            ("Processor Match", "Observed hardware identity verified via CPUID", "p"),
+            ("Processor", "Compare the reported model with the listing.", "t"),
         ]))
         right = [
             KV("Processor Specifications", [
@@ -414,8 +435,8 @@ def to_session(snapshot: Any, report: Any) -> Session:
                 ("Physical Cores", f"{int(cores)}" if cores is not None else "—"),
                 ("Logical Threads", f"{int(threads)}" if threads is not None else "—"),
                 ("Current Clock", f"{cpu.get('frequency_mhz', '—')} MHz"),
-                ("Architecture", str(cpu.get("architecture") or system.get("architecture") or "x86_64")),
-                ("Telemetry Source", str(cpu.get("source") or "/proc/cpuinfo")),
+                ("Architecture", str(cpu.get("architecture") or system.get("architecture") or "—")),
+                ("Telemetry Source", str(cpu.get("source") or "—")),
             ]),
         ]
         pages["cpu"] = Page("cpu", "Processor", "CPU", cpu_model, "", [left, right],
@@ -437,16 +458,16 @@ def to_session(snapshot: Any, report: Any) -> Session:
         if rpm is not None:
             left.append(Bars("FAN SPEED", [("rpm", min(1.0, rpm / 5000), f"{rpm:,.0f} rpm", "t")]))
         left.append(Card("BUYER VERDICT", [
-            ("Thermal Integrity", "Thermal sensors are operational; no emergency trip detected", "p"),
-            ("Cooling State", f"{rpm:,.0f} RPM fan active" if rpm else "Fan operating passively or controlled by embedded EC", "t"),
+            ("Thermal Reading", "CPU sample available" if t_val is not None else "CPU temperature unavailable", "t"),
+            ("Cooling State", f"{rpm:,.0f} RPM reported" if rpm is not None else "Fan speed unavailable", "t"),
             ("Buyer Advice", "Listen for fan bearing grinding, rattling, or whining under load.", "w"),
         ]))
         prof = (snap.get("fan_profiles") or {}).get("current")
         right = [
             KV("Thermal & Sensor Telemetry", [
                 ("CPU Package", f"{t_val:.0f} °C" if t_val is not None else "—"),
-                ("Fan Speed", f"{rpm:,.0f} rpm" if rpm is not None else "Passive / EC-managed"),
-                ("Fan Profile", str(prof or "Standard / Automatic")),
+                ("Fan Speed", f"{rpm:,.0f} rpm" if rpm is not None else "—"),
+                ("Fan Profile", str(prof or "—")),
                 ("Sensor Interface", str(therm.get("key") or "ACPI thermal")),
             ]),
         ]
@@ -456,7 +477,7 @@ def to_session(snapshot: Any, report: Any) -> Session:
     # DSP ---------------------------------------------------------------
     edid = _d(display.get("edid"))
     res = display.get("resolution")
-    tech = edid.get("panel_type") or display.get("panel_type") or "LCD"
+    tech = edid.get("panel_type") or display.get("panel_type") or "Unknown panel type"
     is_oled = edid.get("is_oled") or display.get("is_oled")
     diag = _n(edid.get("diagonal_inches"))
     sub = " · ".join(x for x in (str(tech), f'{diag:.1f}"' if diag else "", str(edid.get("color_depth") or ""),
@@ -468,7 +489,7 @@ def to_session(snapshot: Any, report: Any) -> Session:
         left = [
             Hero("DISPLAY", str(res or "—"), "monitor", "p" if is_oled else "t", sub),
             Card("BUYER VERDICT", [
-                ("Panel Grade", f"Premium {tech} ({'Self-Emitting OLED' if is_oled else 'Backlit LCD'})", "p" if is_oled else "t"),
+                ("Panel type", str(tech), "t"),
                 ("Color Quality", f"{depth} depth · Deep contrast" if depth else "Color depth unrecorded", "p" if is_oled else ("t" if depth else "t3")),
                 ("Buyer Inspection", "Check full-screen white/black images for dead pixels, burn-in, or lines.", "w"),
             ]),
@@ -481,7 +502,7 @@ def to_session(snapshot: Any, report: Any) -> Session:
                 ("Color Depth", str(depth or "—")),
                 ("Manufacturer", str(edid.get("manufacturer") or "—")),
                 ("Model Code", str(edid.get("model_name") or "—")),
-                ("Interface Node", str(display.get("interface") or "eDP")),
+                ("Interface Node", str(display.get("interface") or "—")),
             ]),
         ]
         pages["display"] = Page("display", "Display", "DSP", sub, "", [left, right], rules_hint=first_rule["DSP"])

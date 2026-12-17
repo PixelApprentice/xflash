@@ -1,8 +1,14 @@
 # Distribution & Offline Hosting Guide
 
-This document describes how **Xflash** (`xflash` CLI and `xflash tui`) is packaged, hosted, and executed across **npm (`npx`)**, **PyPI / Python native tools**, **GitHub Releases standalone binaries**, and **zero-trace USB kits**, while preserving strict offline-first guarantees.
+This document describes how **Xflash** (`xflash` CLI and `xflash tui`) is packaged, hosted, and executed across **npm (`npx`)**, **PyPI / Python native tools**, **GitHub Releases standalone binaries**, and **portable USB kits**, while preserving strict offline-first guarantees.
 
 ---
+
+## Platform prerequisites
+
+Use the [platform matrix](platform-matrix.md) for evidence and current limitations. The common runtime is Python 3.10+ with SQLite. macOS runs from the source folder, Python package or npm bridge. A Mac app bundle is not provided. Use `sh run-portable.sh` on macOS and Linux, including extracted USB archives without execute permissions. Set `XFLASH_PYTHON` to select a compatible interpreter. Portable mode needs writable space for saved sessions.
+
+Wheel and source builds use a fresh staging folder, excluding earlier build outputs. Install the development package `build` to generate both formats. Without it, the release script falls back to building just the wheel with pip.
 
 ## 1. Architecture Overview
 
@@ -14,7 +20,7 @@ Xflash separates the pure-Python diagnostic core (`src/xflash/`) from its distri
 | **PyPI / pipx / uvx** | `xflash` (`dist/*.whl`, `dist/*.tar.gz`) | Python 3.10+ | Zero third-party Python runtime dependencies |
 | **GitHub Releases** | `xflash-linux-x86_64`, `xflash-windows-x86_64.exe` | None (zero-Python PyInstaller) | Single-file executable; zero host installation |
 | **ZipApp** | `xflash.pyz` | Python 3.10+ | Single-file stdlib compressed Python archive |
-| **Portable USB Kit** | `xflash-usb-portable.zip` | None (with standalone exe or `prepare-usb`) | Zero-trace storage in `xflash_data/` & `xflash_reports/` |
+| **Portable USB Kit** | `xflash-usb-portable.zip` | A compatible executable or Python 3.10+ with SQLite | Portable storage in `xflash_data/` & `xflash_reports/` |
 
 ---
 
@@ -29,9 +35,9 @@ The npm package `@pixelapprentice/xflash` lives in `distribution/npm/` and conta
    - Probes for a compatible **Python 3.10+** interpreter:
      - Optional override: `XFLASH_PYTHON` environment variable.
      - Windows: `py -3`, `python3`, `python`, `%LOCALAPPDATA%\Programs\Python\Python3*\python.exe`, and `%ProgramFiles%\Python3*\python.exe`.
-     - Linux: `python3`, `python3.14`–`python3.10` (for LTS distros with side-by-side Python installs), and `python`.
+     - Linux and macOS: `python3`, `python3.14`–`python3.10` (for LTS distros with side-by-side Python installs), and `python`.
    - Prepends the bundled `python/` directory to `PYTHONPATH`, sets `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`, and `PYTHONDONTWRITEBYTECODE=1` (avoiding `.pyc` writes in cached directories).
-   - Spawns `python -m xflash <args>` with `stdio: 'inherit'` so ANSI truecolor, 256-color SSH/tmux, half-block pixel sprites, and raw terminal keystrokes (`termios` on Linux, `msvcrt` on Windows) work natively.
+   - Spawns `python -m xflash <args>` with `stdio: 'inherit'` so ANSI truecolor, 256-color SSH/tmux, half-block pixel sprites, and raw terminal keystrokes (`termios` on Linux and macOS, `msvcrt` on Windows) work natively.
    - Forwards `SIGINT` and `SIGTERM` and propagates the exact child exit code (`0` clean, `1` high-risk/critical findings, `2` CLI usage/input error, `127` Python 3.10+ missing).
 3. **Missing Python Guidance:**  
    If no Python 3.10+ interpreter is detected, `bin/xflash.js` prints OS-specific installation instructions plus a direct link to the zero-Python standalone binaries on GitHub Releases.
@@ -45,7 +51,7 @@ The npm package `@pixelapprentice/xflash` lives in `distribution/npm/` and conta
 python3 tools/package_release.py
 unzip -l dist/xflash-*.whl
 ```
-- Confirms wheel size is `< 1 MB` (~210 KB), `xflash/tui/*`, `xflash/collectors/*`, and `xflash/web/static/*` are present, and `tests/`, `research/`, `aegis_data/`, and `*.sqlite3` are absent.
+- Confirms wheel size is `< 1 MB` (about 312 KB for the platform preview), `xflash/tui/*`, `xflash/collectors/*`, and `xflash/web/static/*` are present, and `tests/`, `research/`, `xflash_data/`, and `*.sqlite3` are absent.
 
 ### Test the npm Wrapper Locally
 ```bash
@@ -83,7 +89,7 @@ python3 tools/prepare_offline_usb.py --bundle-zip --bin-dir dist --out dist/xfla
 All release pipelines are automated via GitHub Actions in `.github/workflows/`:
 
 ### A. Continuous Verification (`.github/workflows/tests.yml`)
-Runs on every push and pull request across `ubuntu-latest` and `windows-latest` (Python 3.10–3.13 + Node 20):
+Runs on every push and pull request across `ubuntu-latest`, `windows-latest` and `macos-latest` (Python 3.10–3.13 + Node 20):
 - Full Python unit, TUI, and process contract suite (`python -m unittest discover -s tests -v`)
 - CLI & TUI smoke checks (`xflash --version`, `xflash tui --once help`, `xflash tui examples/sample_session.json --once rules --width 80 --height 24`, `xflash tui examples/sample_session.json --plain`)
 - Linux terminal compatibility checks (`TERM=linux LC_ALL=C` and `TERM=xterm-256color`)

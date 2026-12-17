@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-from .model import Bars, Block, Chart, Grid, Hist, Keycaps, KV, Lines, Page, Status
+from .model import Bars, Block, Card, Chart, Grid, Hero, Hist, Keycaps, KV, Lines, Page, Stats, Status
 from .theme import ANSI_RE, RST, Theme
 
 _ESC_SPLIT = re.compile(r"(\x1b\[[0-9;?]*[A-Za-z])")
@@ -224,11 +224,11 @@ def r_lines(th: Theme, b: Lines, w: int) -> list:
     return out + [th.paint("t3", str(x)) for x in b.lines]
 
 
-def r_hero(th: Theme, b: "Hero", w: int) -> list:
+def r_hero(th: Theme, b: Hero, w: int) -> list:
     return [header(th, f"{b.title}: {b.value}" if b.title else b.value)]
 
 
-def r_stats(th: Theme, b: "Stats", w: int) -> list:
+def r_stats(th: Theme, b: Stats, w: int) -> list:
     out = [header(th, b.title)] if b.title else []
     lw = max((len(str(label)) for label, _, _ in b.items), default=0)
     for label, value, role in b.items:
@@ -236,7 +236,7 @@ def r_stats(th: Theme, b: "Stats", w: int) -> list:
     return out
 
 
-def r_card(th: Theme, b: "Card", w: int) -> list:
+def r_card(th: Theme, b: Card, w: int) -> list:
     out = [header(th, b.title)] if b.title else []
     for label, text, role in b.items:
         out.append(th.paint("t3", str(label) + ":"))

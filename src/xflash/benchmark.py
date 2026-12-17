@@ -6,6 +6,7 @@ Enforces non-destructive, read-only integer/float arithmetic calculations.
 """
 from __future__ import annotations
 
+import math
 import os
 import subprocess
 import sys
@@ -21,17 +22,11 @@ def _get_current_cpu_temp(collector: Any) -> float | None:
         thermals = collector.collect_thermals()
         if not isinstance(thermals, dict):
             return None
-        # Prefer direct CPU package temperature if reported
-        if "cpu_temp_c" in thermals and thermals["cpu_temp_c"] is not None:
-            return float(thermals["cpu_temp_c"])
-        # Next check max_temp_c
-        if "max_temp_c" in thermals and thermals["max_temp_c"] is not None:
-            return float(thermals["max_temp_c"])
-        # Next check average_temp_c
-        if "average_temp_c" in thermals and thermals["average_temp_c"] is not None:
-            return float(thermals["average_temp_c"])
-    except Exception:
-        pass
+        value = thermals.get("cpu_temp_c")
+        if type(value) in (int, float) and math.isfinite(value) and 0 < value < 150:
+            return float(value)
+    except (OSError, ValueError, TypeError):
+        return None
     return None
 
 
@@ -73,105 +68,71 @@ def run_cpu_pulse(
     initial_temp = _get_current_cpu_temp(collector)
     initial_fan = _get_current_fan_rpm(collector)
 
-    # Subprocess payload: small bounded arithmetic loop
-    worker_script = (
-        f"import time, math; "
-        f"end = time.time() + {duration:.2f}; "
-        f"x = 1.0; "
-        f"while time.time() < end: "
-        f"    for _ in range(25000): "
-        f"        x = math.sin(x) * 1.0001 + 0.123; "
-    )
+    # Frozen executables cannot launch a Python worker with "-c".
+    result = {
+        "duration_seconds": 0.0, "worker_count": 0,
+        "initial_temp_c": initial_temp, "peak_temp_c": None, "temp_rise_c": None,
+        "thermal_ramp_rate": None, "initial_fan_rpm": initial_fan,
+        "peak_fan_rpm": None, "fan_rpm_rise": None, "sensor_available": False,
+        "throttle_detected": None,
+    }
+    if initial_temp is None or initial_temp >= 95:
+        return {**result, "status": "INCONCLUSIVE — CPU temperature unavailable or too high to start"}
+    if getattr(sys, "frozen", False):
+        return {**result, "status": "INCONCLUSIVE — CPU pulse requires the Python distribution"}
 
+    worker_script = (
+        "import time, math\n"
+        f"end = time.monotonic() + {duration!r}\n"
+        "x = 1.0\n"
+        "while time.monotonic() < end:\n"
+        "    for _ in range(25000):\n"
+        "        x = math.sin(x) * 1.0001 + 0.123\n"
+    )
     procs: list[subprocess.Popen] = []
+    peak = initial_temp
+    peak_fan = initial_fan
+    started = time.monotonic()
     try:
         for _ in range(workers):
-            p = subprocess.Popen(
+            procs.append(subprocess.Popen(
                 [sys.executable, "-c", worker_script],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            procs.append(p)
-    except Exception:
-        pass
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            ))
+        result["worker_count"] = len(procs)
+        while time.monotonic() - started < duration:
+            time.sleep(0.25)
+            temp = _get_current_cpu_temp(collector)
+            if temp is None:
+                return {**result, "status": "INCONCLUSIVE — CPU temperature reading lost"}
+            peak = max(peak, temp)
+            if peak >= 95:
+                break
+            fan = _get_current_fan_rpm(collector)
+            if fan is not None:
+                peak_fan = max(fan, peak_fan) if peak_fan is not None else fan
+        if peak < 95 and any(proc.wait(timeout=1.5) != 0 for proc in procs):
+            return {**result, "status": "INCONCLUSIVE — CPU worker failed"}
+    except (OSError, subprocess.TimeoutExpired):
+        return {**result, "status": "INCONCLUSIVE — CPU worker unavailable or timed out"}
+    finally:
+        for proc in procs:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=1.5)
 
-    samples: list[float] = []
-    fan_samples: list[int] = []
-    if initial_temp is not None:
-        samples.append(initial_temp)
-    if initial_fan is not None:
-        fan_samples.append(initial_fan)
-
-    start_time = time.time()
-    deadline = start_time + duration
-
-    # Sample sensors dynamically every 250ms during pulse
-    while time.time() < deadline:
-        time.sleep(0.25)
-        cur_t = _get_current_cpu_temp(collector)
-        if cur_t is not None:
-            samples.append(cur_t)
-        cur_fan = _get_current_fan_rpm(collector)
-        if cur_fan is not None:
-            fan_samples.append(cur_fan)
-
-    # Ensure all worker processes have exited cleanly
-    for p in procs:
-        try:
-            p.wait(timeout=1.5)
-        except Exception:
-            try:
-                p.kill()
-            except Exception:
-                pass
-
-    elapsed = round(time.time() - start_time, 2)
-    final_temp = _get_current_cpu_temp(collector)
-    if final_temp is not None:
-        samples.append(final_temp)
-
-    # Compute metrics
-    if samples:
-        init_t = samples[0]
-        peak_t = max(samples)
-        temp_rise = max(0.0, round(peak_t - init_t, 1))
-        ramp_rate = round(temp_rise / elapsed, 2)
-        sensor_available = True
+    elapsed = time.monotonic() - started
+    rise = round(peak - initial_temp, 1)
+    if peak >= 95:
+        status = "WARNING — Stopped at the 95°C temperature limit"
+    elif rise >= 25:
+        status = "WARNING — Rapid temperature rise observed"
     else:
-        # Transparent reporting when sensors not exposed (e.g. virtual machine / locked EC)
-        init_t = 45.0
-        peak_t = 45.0
-        temp_rise = 0.0
-        ramp_rate = 0.0
-        sensor_available = False
-
-    peak_fan = max(fan_samples) if fan_samples else initial_fan
-    fan_rise = (peak_fan - initial_fan) if (peak_fan and initial_fan) else 0
-
-    throttle_detected = peak_t >= 95.0
-
-    if not sensor_available:
-        verdict = "INCONCLUSIVE — Thermal sensors not exposed by firmware"
-    elif throttle_detected:
-        verdict = "WARNING — Thermal throttling threshold reached (>=95°C)"
-    elif temp_rise >= 25.0:
-        verdict = "WARNING — Rapid thermal rise (Check thermal paste and vents)"
-    elif temp_rise >= 1.5:
-        verdict = "PASS — Normal heatsink dissipation with active heat transfer"
-    else:
-        verdict = "PASS — Low thermal rise; heatsink operating efficiently"
-
+        status = "Completed — Brief sample only. Throttling was not measured."
     return {
-        "duration_seconds": elapsed,
-        "worker_count": workers,
-        "initial_temp_c": init_t,
-        "peak_temp_c": peak_t,
-        "temp_rise_c": temp_rise,
-        "thermal_ramp_rate": ramp_rate,
-        "initial_fan_rpm": initial_fan,
+        **result, "duration_seconds": round(elapsed, 2), "peak_temp_c": peak,
+        "temp_rise_c": rise, "thermal_ramp_rate": round(rise / elapsed, 2),
         "peak_fan_rpm": peak_fan,
-        "fan_rpm_rise": fan_rise,
-        "sensor_available": sensor_available,
-        "throttle_detected": throttle_detected,
-        "status": verdict,
+        "fan_rpm_rise": peak_fan - initial_fan if initial_fan is not None else None,
+        "sensor_available": True, "status": status,
     }

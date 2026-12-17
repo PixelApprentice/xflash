@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Download, LoaderCircle, Printer, RefreshCw, Trash2 } from "lucide-react";
+import { Download, LoaderCircle, Play, Printer, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { XButton } from "@/components/x/Button";
 import { ClaimsComparison, Coverage, FindingsList } from "@/components/x/Diagnostics";
@@ -139,7 +139,7 @@ function StorageSection({ session }: { session: Session }) {
         )}
       </div>
       <Panel title="Storage findings">
-        <FindingsList session={{ ...session, report: { ...session.report, findings: storageFindings } }} />
+        <FindingsList session={{ ...session, report: { ...session.report, findings: storageFindings } }} emptyTitle="No storage findings in this inspection" emptyDescription="This does not mean storage passed. Review device availability, controller access, and the engine coverage matrix." />
       </Panel>
     </div>
   );
@@ -167,6 +167,7 @@ function HardwareProfile({ session }: { session: Session }) {
             screen: snap.display?.["resolution"],
             battery_capacity: batPct !== undefined ? `${batPct.toFixed(1)}%` : undefined,
             battery_cycles: snap.battery?.cycle_count,
+            reported_maximum_capacity_pct: snap.battery?.reported_maximum_capacity_pct,
           }}
         />
       </Panel>
@@ -276,7 +277,7 @@ function FindingsPage({ session }: { session: Session }) {
           </XButton>
         ))}
       </div>
-      <FindingsList session={{ ...session, report: { ...session.report, findings: filtered } }} />
+      <FindingsList session={{ ...session, report: { ...session.report, findings: filtered } }} emptyTitle={filter === "all" ? "No automatic findings recorded" : `No findings in the ${filter} filter`} emptyDescription={`${all.length - filtered.length} finding(s) remain outside this filter. Choose All to review them.`} />
     </div>
   );
 }
@@ -329,7 +330,7 @@ function History() {
     <section>
       <div className="x-button-row">
         <XButton className="x-btn" disabled={busy} onClick={() => void refresh()}>
-          <RefreshCw />
+          {busy ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
           Refresh history
         </XButton>
         <Link to="/" className="x-btn">
@@ -488,7 +489,9 @@ function Cooling() {
 
   const switchProfile = async (choice: string) => {
     try {
-      const res = await xflashApi.setFanProfile(choice);
+      const confirmed = window.confirm(`Change this laptop’s thermal profile to “${choice}”? This changes a system setting and may affect fan speed and power use.`);
+      if (!confirmed) return;
+      const res = await xflashApi.setFanProfile(choice, confirmed);
       toast.success(`Switched thermal profile to ${res.new_profile ?? choice}.`);
       await readFans();
     } catch (err) {
@@ -500,13 +503,14 @@ function Cooling() {
     setBusyPulse(true);
     setError("");
     try {
-      const res = await xflashApi.cpuPulse(5);
+      const res = await xflashApi.cpuPulse(5, consent);
       setPulse(res);
       setLastPulse(res);
       toast.success(res.status);
     } catch (err) {
       setError(err instanceof Error ? err.message : "CPU pulse failed.");
     } finally {
+      setConsent(false);
       setBusyPulse(false);
     }
   };
@@ -532,7 +536,7 @@ function Cooling() {
           {fanList.length === 0 ? (
             <p className="x-muted">No exposed fan RPM sensors found (some OEM controllers hide fan nodes without vendor drivers).</p>
           ) : (
-            <DataRows data={Object.fromEntries(fanList.map((f, i) => [f.label || `Fan ${i + 1}`, `${f.rpm ?? 0} RPM`]))} />
+            <DataRows data={Object.fromEntries(fanList.map((f, i) => [f.label || `Fan ${i + 1}`, typeof f.rpm === "number" ? `${f.rpm} RPM` : "Unavailable"]))} />
           )}
           {thermals.zones.length > 0 && (
             <div className="mt-4 border-t border-x-line pt-4">
@@ -577,7 +581,7 @@ function Cooling() {
           </label>
           <div className="x-button-row">
             <XButton id="runPulseBtn" className="x-btn x-btn-p" disabled={!consent || busyPulse} onClick={() => void runPulse()}>
-              {busyPulse ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
+              {busyPulse ? <LoaderCircle className="animate-spin" /> : <Play />}
               {busyPulse ? "Running 5s pulse…" : "Run 5-second pulse"}
             </XButton>
           </div>
@@ -618,7 +622,7 @@ function Certificate({ session }: { session: Session }) {
       <div className="x-button-row x-no-print">
         <XButton className="x-btn x-btn-p" onClick={() => window.print()}>
           <Printer />
-          {expert ? "Print technical report" : "Print seller certificate"}
+          {expert ? "Print technical report" : "Print seller inspection record"}
         </XButton>
         <a className="x-btn" href={exportUrl(session.id, "html")} target="_blank" rel="noreferrer">
           <Download />
@@ -632,7 +636,7 @@ function Certificate({ session }: { session: Session }) {
         )}
       </div>
 
-      <h2>{expert ? "Xflash Technical Diagnostic Report" : "Xflash Buyer Inspection Certificate"}</h2>
+      <h2>{expert ? "Xflash Technical Diagnostic Report" : "Xflash Buyer Inspection Record"}</h2>
       {synthetic && <StatusBadge status="not_run">Synthetic JSON fixture — not live hardware</StatusBadge>}
 
       <DataRows

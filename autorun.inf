@@ -6,9 +6,9 @@
 
 [autorun]
 open=auto-scan.bat
-label=Xflash Hardware Diagnostics (Portable USB)
+label=Xflash Laptop Diagnostics (Portable USB)
 action=Run Xflash Auto-Scan (Full Check + Buyer Direction)
-shell\auto=Auto-Scan Laptop Now (USB Zero-Trace)
+shell\auto=Auto-Scan Laptop Now (USB Portable)
 shell\auto\command=auto-scan.bat
 shell\run=Launch Xflash Web Dashboard
 shell\run\command=start-xflash.bat

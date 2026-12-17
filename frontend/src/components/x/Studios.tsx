@@ -394,7 +394,7 @@ function CameraTest() {
       <div className="x-mic">
         <span>Microphone level</span>
         <div>
-          <i style={{ width: `${level}%` }} />
+          <i style={{ transform: `scaleX(${Math.max(0, Math.min(1, level / 100))})` }} />
         </div>
         <output>{active ? `${level}%` : "Inactive"}</output>
       </div>

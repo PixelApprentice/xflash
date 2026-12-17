@@ -21,9 +21,12 @@ afterEach(() => {
 });
 
 describe("Original Xflash REST contracts", () => {
-  it("accepts same-origin or complete engine origins but rejects credentials and paths", () => {
+  it("accepts loopback engine origins and rejects external origins, credentials, and paths", () => {
     expect(validateApiBase(" ")).toBe("");
     expect(validateApiBase(" http://127.0.0.1:8080/ ")).toBe("http://127.0.0.1:8080");
+    expect(validateApiBase("http://localhost:8080")).toBe("http://localhost:8080");
+    expect(validateApiBase("http://[::1]:8080")).toBe("http://[::1]:8080");
+    expect(() => validateApiBase("https://evil.example.com")).toThrow(ApiError);
     expect(() => validateApiBase("http://user:password@127.0.0.1:8080")).toThrow(ApiError);
     expect(() => validateApiBase("http://127.0.0.1:8080/api")).toThrow(ApiError);
   });
@@ -51,11 +54,11 @@ describe("Original Xflash REST contracts", () => {
 
     await xflashApi.bargainingAdvice({
       findings: [],
-      ram_match: true,
-      storage_match: true,
+      ram_match: null,
+      storage_match: null,
       battery_wear_pct: 28,
-      thermal_throttling: false,
-      media_errors: 0,
+      thermal_throttling: null,
+      media_errors: null,
       asking_price: 450,
     });
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/bargaining-advice");
@@ -91,4 +94,13 @@ describe("Original Xflash REST contracts", () => {
     expect(exportUrl("id/one", "html")).toBe("http://127.0.0.1:8080/api/export/id%2Fone/html");
     expect(exportUrl("id/one", "json")).toBe("http://127.0.0.1:8080/api/export/id%2Fone/json");
   });
+});
+
+it("passes explicit consent separately for each controlled operation", async () => {
+  await xflashApi.cpuPulse(5, true);
+  await xflashApi.setFanProfile("balanced", true);
+  expect(fetchMock.mock.calls.map((call) => JSON.parse(String(call[1]?.body)))).toEqual([
+    { duration: 5, consent: true },
+    { profile: "balanced", consent: true },
+  ]);
 });

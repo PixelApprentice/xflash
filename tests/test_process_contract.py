@@ -36,6 +36,12 @@ def _run_xflash(*args: str, input_data: str | None = None, timeout: float = 15.0
 
 
 class ProcessContractTests(unittest.TestCase):
+    def test_portable_entrypoint_keeps_subcommand(self):
+        proc = subprocess.run([sys.executable, str(ROOT / "run.py"), "--portable", "tui", "--once", "help",
+                               "--ascii", "--no-color"], capture_output=True, timeout=10)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(b"portable (local files)", proc.stdout)
+
     def test_version_flag_exits_zero(self):
         proc = _run_xflash("--version")
         self.assertEqual(proc.returncode, 0, proc.stderr)

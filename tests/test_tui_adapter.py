@@ -1,5 +1,4 @@
 """Adapter tests: real-shaped data in, honest view-model out. Includes a drift check against cli_ui."""
-import copy
 import re
 import unittest
 

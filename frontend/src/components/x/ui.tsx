@@ -123,7 +123,7 @@ export function EngineNotice() {
             ? "Hardware actions will become available when the local service responds."
             : "Start the local Xflash engine on the laptop being inspected. No hardware scan has run."}
         </p>
-        {health?.portable_mode && <p>USB zero-trace portable mode is active.</p>}
+        {health?.portable_mode && <p>Portable mode saves Xflash data in the selected folder.</p>}
         {engineState === "disconnected" && (
           <details
             className="x-engine-settings"
@@ -161,6 +161,7 @@ export function EngineNotice() {
                 />
               </label>
               <XButton type="submit" className="x-btn" disabled={retrying}>
+                {retrying && <LoaderCircle className="animate-spin" />}
                 Connect
               </XButton>
             </form>
